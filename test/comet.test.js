@@ -167,6 +167,7 @@ test('a 100 point bumper pays double during a shower and normal after it', funct
   const g = game();
   assert.strictEqual(bumperScore(g), 100, 'before the shower');
   spell(g, 5);
+  g.st.dbl = 0; // SETUP ONLY: the ramp shots used to spell can also start a Double Score; this test is about the shower alone
   assert.strictEqual(bumperScore(g), 200, 'during the shower');
   runUntil(g, function () { return evs(g, 'showerEnd').length > 0; }, g.sim.cometDef.t + 2, 'showerEnd');
   assert.strictEqual(bumperScore(g), 100, 'after the shower');
