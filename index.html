@@ -1258,7 +1258,7 @@ function makeSim() {
     // the Hideout kicked a ball out with Ember recruited: Fireball (a running one is only topped up)
     if (!st.heroes[1]) return;
     var was = st.fire > 0;
-    st.fire = powerDef.fire;
+    st.fire = Math.max(st.fire, powerDef.fire); // never cuts a longer Fireball Night short
     if (!was) emit('fireStart');
   }
   function bubbleSave(k) {
