@@ -146,6 +146,7 @@ function bumperHit(g) {                     // ball dropped onto the centre bump
 }
 function dropHit(g, i) {                    // ball dropped onto drop target i
   const d = g.sim.drops[i], b = freeBall(g), mark = g.log.length;
+  g.st.fire = 0;                            // SETUP ONLY: a Fireball (Hideout kick-out) would drop the whole bank in one hit
   assert.strictEqual(d.down, false, 'drop ' + i + ' should be standing');
   put(b, d.x, d.y - 25, 0, 400);
   g.active = b;
