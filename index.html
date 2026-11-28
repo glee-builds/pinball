@@ -400,6 +400,42 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
             passDef.save, st.saveUsed false, a spent kickback is re-armed (st.kick true, kickSp 0), st.passage false.
    events   updraft i x y      the Updraft caught a stalling ball on ramp i (once per climb)
             passage 0 x y      Safe Passage handed out (v = 1 if it re-armed a spent kickback, else 0)
+   ROUND 9 (Spell COMET: variety, nothing to lose).
+   exports  cometDef {word:'COMET', t:20}  the word to spell and the seconds a Comet Shower lasts
+   st       comet    0..word.length letters lit so far (persist across balls; back to 0 when the word completes; reset by newGame)
+            shower   seconds of Comet Shower left (0 = not running). A main-table clock: it stands still while the ball is upstairs. Survives a drained ball
+            showers  Comet Showers started this game
+   rules    Each of these lights the next letter: a major shot (main ramp crest, Hideout capture, landing in the lair), a Top Loop, a finished drop bank.
+            No letter lights while a shower runs. There is no time limit on spelling and nothing takes a letter away.
+            The last letter starts a Comet Shower: for cometDef.t seconds bumpers, side targets and drop targets pay double (before the usual multipliers).
+   events   cometLetter n x y  letter n lit (1..word.length); the last one is followed by showerStart
+            showerStart        Comet Shower began (st.shower set, st.comet back to 0)
+            showerEnd          Comet Shower ran out
+   ROUND 10 (Tonight's Headline, more ways to 2x, ball powers: variety, nothing to lose). Three workers, one part each.
+   exports  headDef  {t:20, kinds:['frenzy','gold','moon']}  Tonight's Headline: seconds a headline lasts, and the three moods (the existing mystery effects)
+            dblDef   {t:15}  seconds one Double Score award lasts
+            powerDef {fire:12}  seconds the ball stays a Fireball
+   st       headline  null or {k, t}: k = index into headDef.kinds, t seconds left (display only; the effect itself is st.frenzy / st.gold / st.lowG)
+            headBall  ball number that already got its headline (one per ball number; a saved or extra ball does not get a second one)
+            dbl       seconds of Double Score left (0 = off). All points are x2 while it runs (on top of every other multiplier). A main-table clock
+            fire      seconds of Fireball left (0 = off). A main-table clock
+            bubble    true while the ball carries a Bubble
+   rules    Tonight's Headline (worker A): the first launch of each ball number picks one kind at random and starts that effect for headDef.t seconds:
+            'frenzy' st.frenzy, 'gold' st.gold, 'moon' st.lowG (each set to at least headDef.t).
+            Double Score (worker A): each of these sets st.dbl to at least dblDef.t: a Team Relay, an Encore, the skill shot (top-lamp skill). Multiball's own
+            x2 is unchanged and stacks.
+            Fireball (worker B): once Ember is recruited, every Hideout kick-out makes the ball a Fireball for powerDef.fire seconds. While st.fire > 0 a hit on
+            any standing drop target knocks down the whole bank (each target scores as usual), and one hit destroys the Gloom Shield.
+            Bubble (worker B): lighting all three top lamps gives the ball a Bubble (st.bubble true; no second one while it is held). A ball about to be lost
+            down EITHER outlane with a Bubble is bounced back up into play instead, and the Bubble pops (st.bubble false). The lit kickback goes first on the
+            left: a ball the kickback saves keeps its Bubble. It survives a drained ball; reset by newGame.
+   events   headline k         headline k began
+            double src x y     Double Score started or refreshed; src 'relay' | 'encore' | 'skill'
+            doubleEnd          Double Score ran out
+            fireStart          the ball became a Fireball
+            fireEnd            the Fireball ran out
+            bubbleOn           the ball gained a Bubble
+            bubblePop 0 x y    the Bubble saved a ball at x,y and popped
    events   captive n x y      counted captive hit; v = capHits after it (1, 2, then 3 together with hurryStart), or 0 for a hit while a hurry-up runs
             hurryStart         vault hurry-up began (st.hurry set); followed by lairOpen if the lair was not already lit
             hurry v x y        hurry-up collected at the vault, v = points (before multipliers)
@@ -528,7 +564,11 @@ function makeSim() {
     sentryDef = { rest: 5 },
     raidDef = { every: 3, t: 20, cap: 8 },
     updraftDef = { u: 260 },
-    passDef = { save: 15 };
+    passDef = { save: 15 },
+    cometDef = { word: 'COMET', t: 20 },
+    headDef = { t: 20, kinds: ['frenzy', 'gold', 'moon'] },
+    dblDef = { t: 15 },
+    powerDef = { fire: 12 };
   var videoDef = { lanes: 3, t: 12, maxHits: 3, spins: 14 },
     spins = 0,
     vSp = 0,
@@ -1162,8 +1202,37 @@ function makeSim() {
       emit('superJackpot', st.wiz.jack, x, y);
     }
   }
+  function cometLetter(x, y) {
+    // ROUND 9, Spell COMET: light the next letter; the last one starts a Comet Shower
+    if (st.shower > 0) return;
+    st.comet++;
+    emit('cometLetter', st.comet, x, y);
+    if (st.comet >= cometDef.word.length) {
+      st.comet = 0;
+      st.shower = cometDef.t;
+      st.showers++;
+      emit('showerStart');
+    }
+  }
+  function stepShower(dt) {
+    // called only while the main table's clocks run
+    if (st.shower > 0) {
+      st.shower -= dt;
+      if (st.shower <= 0) {
+        st.shower = 0;
+        emit('showerEnd');
+      }
+    }
+  }
+  function stepDouble(dt) {
+    // ROUND 10 STUB, worker A: Double Score and headline clocks. Called only while the main table's clocks run.
+  }
+  function stepPowers(dt) {
+    // ROUND 10 STUB, worker B: Fireball clock. Called only while the main table's clocks run.
+  }
   function major(x, y) {
     // a major shot (ramp crest, hideout capture, lair entry): chain within 5 s
+    cometLetter(x, y);
     st.chain = chainT > 0 ? st.chain + 1 : 1;
     chainT = 5;
     if (st.chain >= 2) emit('chain', st.chain, x, y);
@@ -1404,6 +1473,14 @@ function makeSim() {
     st.raid = null;
     st.raids = 0;
     st.passage = false;
+    st.comet = 0;
+    st.shower = 0;
+    st.showers = 0;
+    st.headline = null;
+    st.headBall = 0;
+    st.dbl = 0;
+    st.fire = 0;
+    st.bubble = false;
     lair.sentry.on = true;
     lair.sentry.t = 0;
     lairSaved = false;
@@ -1757,7 +1834,7 @@ function makeSim() {
       } else if (s.drop !== undefined && -vn > 90) {
         s.off = true;
         drops[s.drop].down = true;
-        hit(200, 'drop');
+        hit(200 * (st.shower > 0 ? 2 : 1), 'drop');
         emit('drop', s.drop, ball.x, ball.y);
         dmg(1, ball.x, ball.y);
         mStep(2, ball.x, ball.y);
@@ -1767,6 +1844,7 @@ function makeSim() {
           st.bankT = 1.5;
           rising = true;
           emit('bank');
+          cometLetter(200, 445);
           setLairOpen();
           if (st.banks >= 2 && !ebBank && !st.extraLit) {
             ebBank = true;
@@ -1799,7 +1877,7 @@ function makeSim() {
         }
         sup = false;
         st.bumps++;
-        hit(100 * (st.frenzy > 0 ? 5 : 1), 'bumper');
+        hit(100 * (st.frenzy > 0 ? 5 : 1) * (st.shower > 0 ? 2 : 1), 'bumper');
         emit('bumper', idx, c.x, c.y);
         dmg(1, c.x, c.y);
         mStep(1, c.x, c.y);
@@ -1814,7 +1892,7 @@ function makeSim() {
       } else if (kind === 'captive') {
         if (-vn > 90 && ny > 0.3) captiveHit(c); // only a hit from below counts
       } else if (-vn > 90) {
-        hit(250, 'target');
+        hit(250 * (st.shower > 0 ? 2 : 1), 'target');
         c.lit = true;
         emit('target', idx);
         dmg(2, c.x, c.y);
@@ -2036,6 +2114,9 @@ function makeSim() {
     if (live) {
       // the mystery star comes and goes while a ball is in play
       st.play += dt;
+      stepShower(dt);
+      stepDouble(dt);
+      stepPowers(dt);
       if (st.hideCd > 0) st.hideCd = Math.max(0, st.hideCd - dt);
       if (st.boss) {
         st.boss.t -= dt;
@@ -2190,6 +2271,7 @@ function makeSim() {
       st.loops++;
       hit(AW.loop, 'loop');
       emit('loop', st.loops, ball.x, ball.y);
+      cometLetter(ball.x, ball.y);
       if (st.loops % 2 === 0) setLairOpen();
     }
   }
@@ -2594,6 +2676,10 @@ function makeSim() {
     raidDef: raidDef,
     updraftDef: updraftDef,
     passDef: passDef,
+    cometDef: cometDef,
+    headDef: headDef,
+    dblDef: dblDef,
+    powerDef: powerDef,
     flippers: flippers,
     balls: balls,
     st: st,
@@ -3709,6 +3795,15 @@ function makeSim() {
         [784, 0.08],
         [1046, 0.22]
       ]);
+    },
+    cometLetter: function (e) {
+      // ROUND 9 STUB: the display worker fills this in
+    },
+    showerStart: function (e) {
+      // ROUND 9 STUB: the display worker fills this in
+    },
+    showerEnd: function (e) {
+      // ROUND 9 STUB: the display worker fills this in
     },
     lairSave: function (e) {
       pop('NOT YET!', e.x, e.y, true, C.coral);
@@ -7587,6 +7682,15 @@ function makeSim() {
     // lift of a ball: its ramp or wire height
     return b.h * ZR + 5;
   }
+  function drawComet(now) {
+    // ROUND 9 STUB, worker C: the five COMET letter lamps on the main table, and the Comet Shower look
+  }
+  function drawDouble(now) {
+    // ROUND 10 STUB, worker A: a 2X tag with its seconds left while st.dbl > 0, and the headline tag while st.headline
+  }
+  function drawPowers(now) {
+    // ROUND 10 STUB, worker B: Fireball glow and Bubble ring around each main-table ball
+  }
   function drawBallAt(b) {
     var z = ballZ(b),
       s;
@@ -8680,6 +8784,9 @@ function makeSim() {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
+    drawComet(now);
+    drawDouble(now);
+    drawPowers(now);
     drawPops(0);
     if (s.save > 0 && !s.over && !s.mb) {
       ctx.fillStyle = C.yel;
