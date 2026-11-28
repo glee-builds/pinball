@@ -1228,7 +1228,34 @@ function makeSim() {
     // ROUND 10 STUB, worker A: Double Score and headline clocks. Called only while the main table's clocks run.
   }
   function stepPowers(dt) {
-    // ROUND 10 STUB, worker B: Fireball clock. Called only while the main table's clocks run.
+    // Fireball clock. Called only while the main table's clocks run.
+    if (st.fire > 0) {
+      st.fire -= dt;
+      if (st.fire <= 0) {
+        st.fire = 0;
+        emit('fireEnd');
+      }
+    }
+  }
+  function startFire() {
+    // the Hideout kicked a ball out with Ember recruited: Fireball (a running one is only topped up)
+    if (!st.heroes[1]) return;
+    var was = st.fire > 0;
+    st.fire = powerDef.fire;
+    if (!was) emit('fireStart');
+  }
+  function bubbleSave(k) {
+    // a ball about to be lost down an outlane (k 0 left, 3 right) with a Bubble: bounce it back up into play
+    if (!st.bubble) return false;
+    st.bubble = false;
+    ball.ol = -1;
+    ball.vx = 0;
+    ball.vy = -900;
+    ball.x = k === 0 ? kickback.x : lanes[3].x0 + 13;
+    ball.ign = 0.3;
+    pts(500); // the outlane's usual 500
+    emit('bubblePop', 0, ball.x, ball.y);
+    return true;
   }
   function major(x, y) {
     // a major shot (ramp crest, hideout capture, lair entry): chain within 5 s
@@ -1822,6 +1849,7 @@ function makeSim() {
         hit(25, 'sling');
         emit('sling', 0, ball.x, ball.y);
       } else if (s.shield && -vn > 90) {
+        if (st.fire > 0) shield.hits = 2; // Fireball: this one hit takes the rest
         shield.hits++;
         emit('shieldHit', 3 - shield.hits, ball.x, ball.y);
         hit(250, 'shield');
@@ -1832,12 +1860,11 @@ function makeSim() {
         }
         dmg(1, ball.x, ball.y);
       } else if (s.drop !== undefined && -vn > 90) {
-        s.off = true;
-        drops[s.drop].down = true;
-        hit(200 * (st.shower > 0 ? 2 : 1), 'drop');
-        emit('drop', s.drop, ball.x, ball.y);
-        dmg(1, ball.x, ball.y);
-        mStep(2, ball.x, ball.y);
+        knockDrop(s);
+        if (st.fire > 0)
+          dsegs.forEach(function (d) {
+            if (!d.off) knockDrop(d);
+          }); // Fireball: the whole bank in one hit
         if (dsegs[0].off && dsegs[1].off && dsegs[2].off) {
           pts(3000);
           st.banks++;
@@ -1854,6 +1881,14 @@ function makeSim() {
         }
       } else if (-vn > 220) emit('wall', -vn);
     }
+  }
+  function knockDrop(s) {
+    s.off = true;
+    drops[s.drop].down = true;
+    hit(200 * (st.shower > 0 ? 2 : 1), 'drop');
+    emit('drop', s.drop, ball.x, ball.y);
+    dmg(1, ball.x, ball.y);
+    mStep(2, ball.x, ball.y);
   }
   function hitCircle(c, kind, idx) {
     var ox = ball.x - c.x,
@@ -2196,6 +2231,7 @@ function makeSim() {
       hideout.t = 0;
       ball.hold = 0;
       hidT = clk;
+      startFire();
       ball.ign = 0.6;
       ball.vx = 300 + Math.random() * 80;
       ball.vy = -150 + Math.random() * 200;
@@ -2321,6 +2357,8 @@ function makeSim() {
           ball.vx = 0;
           ball.vy = -900;
           emit('kickback', 0, ball.x, ball.y);
+        } else if ((k === 0 || k === 3) && bubbleSave(k)) {
+          // the Bubble pops
         } else ball.ol = k;
       }
     }
@@ -2513,6 +2551,10 @@ function makeSim() {
       pts(1000);
       emit('bonus', st.mult);
       recruit(2);
+      if (!st.bubble) {
+        st.bubble = true;
+        emit('bubbleOn');
+      }
     }
   }
   function stepSaveTimer(dt) {
@@ -2548,6 +2590,7 @@ function makeSim() {
         st.frenzy = 0;
         st.gold = 0;
         st.lowG = 0;
+        st.fire = 0;
         st.mystery = null;
         var again = st.extra > 0; // extra ball: same ball number again
         if (again) st.extra--;
@@ -3548,6 +3591,29 @@ function makeSim() {
       flash.kick = 1;
       pop('KICKBACK!', 100, 500);
       beep(170, 0.28, 'sawtooth', 0.09, 1100);
+    },
+    fireStart: function (e) {
+      panel('FIREBALL!', 'ONE HIT DROPS THE WHOLE BANK', HERO[1].c, C.deep, 1);
+      tune([
+        [392, 0.07],
+        [587, 0.07],
+        [784, 0.16]
+      ]);
+    },
+    fireEnd: function (e) {
+      beep(300, 0.12, 'triangle', 0.05, -120);
+    },
+    bubbleOn: function (e) {
+      panel('BUBBLE BALL!', 'SAVES ONE OUTLANE DRAIN', HERO[2].c, C.deep, 2);
+      tune([
+        [523, 0.07],
+        [698, 0.07],
+        [1046, 0.16]
+      ]);
+    },
+    bubblePop: function (e) {
+      pop('POP!', e.x, e.y, false, HERO[2].c);
+      beep(900, 0.09, 'sine', 0.08, 500);
     },
     kickLit: function (e) {
       flash.kickLit = 1;
@@ -7689,7 +7755,55 @@ function makeSim() {
     // ROUND 10 STUB, worker A: a 2X tag with its seconds left while st.dbl > 0, and the headline tag while st.headline
   }
   function drawPowers(now) {
-    // ROUND 10 STUB, worker B: Fireball glow and Bubble ring around each main-table ball
+    // Fireball glow and flame licks, Bubble ring: around each main-table ball (same maths as drawBallAt)
+    var st = sim.st,
+      k,
+      b,
+      z,
+      sc,
+      rx,
+      ry,
+      j,
+      an,
+      fl;
+    if (st.over || (!(st.fire > 0) && !st.bubble)) return;
+    for (k = 0; k < sim.balls.length; k++) {
+      b = sim.balls[k];
+      if (b.lv !== 0 || b.h > 0.001 || b.rp >= 0 || b.lr !== 0) continue;
+      z = ballZ(b);
+      lift(b.x, b.y, z);
+      sc = 1 / (1 + ((chp - (LY + TP) * sy) * SA) / (chp * PK));
+      rx = sim.R * 1.28;
+      ry = rx / (QS * CA * sc);
+      if (st.fire > 0) {
+        ctx.fillStyle = HERO[1].c;
+        ctx.globalAlpha = 0.28;
+        ctx.beginPath();
+        ctx.ellipse(LX, LY, rx * 1.7, ry * 1.7, 0, 0, 6.2832);
+        ctx.fill();
+        ctx.globalAlpha = 0.7;
+        ctx.beginPath();
+        for (j = 0; j < 5; j++) {
+          // flame licks that trail up the screen; they flicker unless motion is toned down
+          an = -1.5708 + (j - 2) * 0.55;
+          fl = rx * (1.7 + (calm ? 0.3 : 0.5 * Math.abs(Math.sin(now / 90 + j * 2.1))));
+          ctx.moveTo(LX + Math.cos(an - 0.35) * rx, LY + Math.sin(an - 0.35) * ry);
+          ctx.lineTo(LX + Math.cos(an) * fl, LY + Math.sin(an) * fl * (ry / rx));
+          ctx.lineTo(LX + Math.cos(an + 0.35) * rx, LY + Math.sin(an + 0.35) * ry);
+        }
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      if (st.bubble) {
+        ctx.strokeStyle = HERO[2].c;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = calm ? 0.9 : 0.65 + 0.3 * Math.sin(now / 200);
+        ctx.beginPath();
+        ctx.ellipse(LX, LY, rx * 1.5, ry * 1.5, 0, 0, 6.2832);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
   }
   function drawBallAt(b) {
     var z = ballZ(b),
