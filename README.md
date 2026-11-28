@@ -13,7 +13,7 @@ Play: https://glee-builds.github.io/pinball/
 What to aim for:
 
 - Light all three top lamps to raise the multiplier (up to x5). Lighting them also recruits Tide. Each new flipper press moves the lit lamps one step that way (lane change), so you can steer the ball's next lamp.
-- Shoot the two ramps. Shoot the Skyline Ramp on the left or the Rooftop Run on the right, hard enough to climb. Either ramp recruits Kite. A weak shot stalls and rolls back out. The entrance arrow pulses when that ramp is a shot worth taking.
+- Shoot the two ramps. Shoot the Skyline Ramp on the left or the Rooftop Run on the right, hard enough to climb. Either ramp recruits Kite. A weak shot stalls and rolls back out until Kite is recruited. After that, Kite's Updraft carries a weak shot over the top. The entrance arrow pulses when that ramp is a shot worth taking.
 - Make both ramps within six seconds for a Team Relay bonus.
 - Drop the ball into the Hideout on the left to recruit Ember. It also gives a mystery prize about every 20 seconds of play, and the star on it shows when one is ready.
 - Recruit all three heroes of The Alley Guard (Kite on either ramp, Ember in the Hideout, Tide with the top lamps) to start a showdown with Baron Gloom. Bumpers and drop targets hit for 1, side targets, the Hideout and the Skyline Ramp for 2, the Rooftop Run and a finished drop bank for 3. Beat him for 25,000 points. The heroes reset after the showdown.

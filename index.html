@@ -559,6 +559,7 @@ function makeSim() {
       rs: 0,
       ru: 0,
       rc: false,
+      ud: false,
       lv: 0,
       lr: 0,
       lp: 1,
@@ -1218,7 +1219,14 @@ function makeSim() {
     }
   }
   function updraft(b, r) {
-    // ROUND 8, Kite's Updraft. STUB: the Updraft worker fills this in. Called every step of a climb before the crest.
+    // ROUND 8, Kite's Updraft: a main-ramp climb never falls below updraftDef.u while Kite is recruited. Called every step of a climb before the crest.
+    if (b.lv === 0 && st.heroes[0] && b.ru < updraftDef.u) {
+      b.ru = updraftDef.u;
+      if (!b.ud) {
+        b.ud = true;
+        emit('updraft', r.i, b.x, b.y);
+      }
+    }
   }
   function passageArm() {
     // ROUND 8, Safe Passage. STUB: the Safe Passage worker fills this in. Called on a vault jackpot.
@@ -2150,6 +2158,7 @@ function makeSim() {
         ball.rs = 0;
         ball.ru = Math.min(-ball.vy, VMAX);
         ball.rc = false;
+        ball.ud = false;
         ball.ob = ball.ot = 0;
         if (k === 1) spinner.av = 0.05 * ball.ru;
         rampPos(ball, rm);
@@ -3408,6 +3417,10 @@ function makeSim() {
     },
     rampFail: function (e) {
       beep(260, 0.35, 'triangle', 0.08, 80);
+    },
+    updraft: function (e) {
+      pop('UPDRAFT!', e.v ? 270 : 105, e.v ? 172 : 202, false, HERO[0].c);
+      beep(520, 0.2, 'triangle', 0.07, 980);
     },
     relay: function (e) {
       panel('TEAM RELAY!', 'BOTH RAMPS MADE', C.mint, C.deep, -1);
