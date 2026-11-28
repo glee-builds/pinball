@@ -221,7 +221,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
    segs     flags: off:true = switched off, hitSeg ignores it (the dropped targets; draw nothing for off segs). drop:i = drop target i.
    st       lockLit  true after both side targets (not in multiball); STAYS true through the 1st lock, cleared only when the 2nd lock starts multiball (or newGame). Side targets do nothing extra while it is lit.
             locks    0..1 balls locked toward Team-Up Multiball (2nd lock starts it and resets this to 0); persists across balls, reset by newGame
-            kick     left kickback armed (true at each ball start and after a drop bank)
+            kick     left kickback armed (true at each ball start; ROUND 7: relit by the spinner, no longer by a drop bank)
             banks    drop banks completed this game
             bankT    seconds until a completed bank stands back up (0 = idle)
    events   lockLit              both side targets lit, lock is now lit
@@ -344,7 +344,43 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
             videoEnd n               video over, v = dodges (+1000 each, +5000 more with no hits: st.videoPerfect), st.video null, videoLit false
             chain n x y              chain length n >= 2 (x,y = the shot)
             combo2 name x y          named combo, v = 'encore' | 'hustle' | 'rally' (x,y = the crest)
-            surprise 'superskill'    super skill shot banner */
+            surprise 'superskill'    super skill shot banner
+   ROUND 7 (four additions: captive ball + vault hurry-up, spinner relights the kickback, the Sentry, Lair Raid). The main-table ones feed the lair.
+   awards   captive 250 per counted hit; hurryMax 25000 / hurryMin 5000 the hurry-up value range; sentry 500; raid 1000 the Lair Raid step
+   exports  captive   {x:200,y:410,r:9,need:3}  "captive ball": a fixed ball behind the drop bank (between the bank and the bottom bumper). Solid for every main-table ball.
+                      Only a hit FROM BELOW (ball centre below it, i.e. up through a dropped target) harder than 90 counts.
+            hurryDef  {t:30}  seconds the vault hurry-up runs
+            kickDef   {spins:16}  scoring spinner half turns that relight a spent kickback
+            lair.sentry {x,y:384,r:10,x0:30,x1:62,on,t}  "the Sentry": a round target sliding left-right across the mouth of the Throne Ramp (entrance x 16..76, y 340).
+                      x moves between x0 and x1 all game. on true = standing and solid (lv 1 balls only); after a hit it ducks (on false, no collision) for t seconds
+            sentryDef {rest:5}  seconds the Sentry stays down after a hit (counts only while a ball is upstairs)
+            raidDef   {every:3,t:20,cap:8}  Lair Raid: starts on every 3rd lair visit, lasts 20 s, bonus step stops growing at 8
+   st       capHits  0..2 counted captive hits toward the hurry-up (persist across balls; back to 0 when the 3rd starts it)
+            hurry    null or {v,t}  vault hurry-up running: t seconds left, v its value now = hurryMin + (hurryMax-hurryMin) * t/hurryDef.t, rounded down to 100
+            hurries  hurry-ups collected this game
+            kickSp   spinner half turns counted toward relighting the kickback (only counts while st.kick is false; 0 when it fires or relights)
+            jackX    1 or 2: multiplier on the NEXT vault jackpot (the Sentry sets 2; the jackpot puts it back to 1). Persists across visits and balls
+            raid     null or {t,n,total}  Lair Raid running: t seconds left, n shots made (capped at raidDef.cap), total = base points it has paid
+            raids    Lair Raids finished this game
+   rules    Captive ball: each counted hit scores awards.captive and 1 showdown damage. With no hurry-up running the hit counts (capHits + 1); the 3rd starts the
+            vault hurry-up and lights the lair. While a hurry-up runs, hits still score but do not count.
+            Vault hurry-up: the value falls from hurryMax to hurryMin over hurryDef.t seconds. The clock runs while any ball is out of the shooter lane, on either
+            table and on the wires (it does NOT stand still upstairs), and stops in video mode like everything else. ANY vault capture (jackpot or unlit) collects it
+            on top of what the vault pays. It survives a drained ball; at 0 it is lost.
+            Kickback: armed at each ball start. A drop bank NO LONGER re-arms it: once spent, kickDef.spins scoring spinner half turns relight it.
+            Sentry: a hit harder than 90 while it stands scores awards.sentry, 1 showdown damage, sets jackX to 2 and ducks it for sentryDef.rest seconds.
+            Lair Raid: when a ball lands in the lair on a visit number divisible by raidDef.every, all three guards light (so the vault is lit) and for raidDef.t
+            seconds (lair time) every lair shot (guard hit, Throne Ramp, any vault capture, Sentry hit) also pays awards.raid x n, n = raid shots so far, capped at
+            raidDef.cap. A vault jackpot during a raid relights the guards at once, so the vault stays lit. The raid ends at 0 or when the ball leaves the lair.
+   events   captive n x y      counted captive hit; v = capHits after it (1, 2, then 3 together with hurryStart), or 0 for a hit while a hurry-up runs
+            hurryStart         vault hurry-up began (st.hurry set); followed by lairOpen if the lair was not already lit
+            hurry v x y        hurry-up collected at the vault, v = points (before multipliers)
+            hurryEnd           hurry-up ran out
+            kickLit            the spinner relit the kickback
+            sentry v x y       Sentry hit; v 1 = the next jackpot is now doubled, 0 = it already was
+            raidStart          Lair Raid began
+            raidShot n x y     a raid shot, v = n (it paid awards.raid x n)
+            raidEnd v          Lair Raid over, v = st.raid.total */
 function makeSim() {
   var W = 400,
     H = 720,
@@ -367,7 +403,12 @@ function makeSim() {
     beacon: 2000,
     loop: 1500,
     superJackpot: 10000,
-    mysteryBonus: 3000
+    mysteryBonus: 3000,
+    captive: 250,
+    hurryMax: 25000,
+    hurryMin: 5000,
+    sentry: 500,
+    raid: 1000
   };
   var segs = [];
   function add(x1, y1, x2, y2, o) {
@@ -453,6 +494,11 @@ function makeSim() {
     r: 20,
     t: 0
   };
+  var captive = { x: 200, y: 410, r: 9, need: 3 },
+    hurryDef = { t: 30 },
+    kickDef = { spins: 16 },
+    sentryDef = { rest: 5 },
+    raidDef = { every: 3, t: 20, cap: 8 };
   var videoDef = { lanes: 3, t: 12, maxHits: 3, spins: 14 },
     spins = 0,
     vSp = 0,
@@ -556,7 +602,14 @@ function makeSim() {
     lairLv: 1,
     thrones: 0,
     loops: 0,
-    lairT: 0
+    lairT: 0,
+    capHits: 0,
+    hurry: null,
+    hurries: 0,
+    kickSp: 0,
+    jackX: 1,
+    raid: null,
+    raids: 0
   };
   var mBanner = false;
   var missionDefs = [
@@ -673,6 +726,7 @@ function makeSim() {
       { i: 2, x: 265, y: 330, r: 13, lit: false }
     ],
     vault: { x: 200, y: 118, r: 22, t: 0, hold: 1.0, shot: 1.5 },
+    sentry: { x: 46, y: 384, r: 10, x0: 30, x1: 62, on: true, t: 0 },
     entry: { x: 330, y: 105 },
     ramp: {
       i: 2,
@@ -810,6 +864,7 @@ function makeSim() {
         lairSaved = false;
         emit('lairEnter', 0, b.x, b.y);
         major(b.x, b.y);
+        if (st.lairVisits % raidDef.every === 0) raidStart();
       } else {
         var q = P[P.length - 1];
         b.x = q.x;
@@ -826,6 +881,7 @@ function makeSim() {
   }
   function lairLeave(b, quiet) {
     // lv 1 ball drains past the lair flippers (or got outside the walls): ride the exit wire down the main table
+    if (st.raid) raidEnd();
     if (!quiet) emit('lairExit', 0, b.x, Math.min(b.y, H));
     var e = lair.exitPath[0];
     b.lv = 0;
@@ -853,6 +909,42 @@ function makeSim() {
     emit('guard', c.i, ball.x, ball.y);
     dmg(1, c.x, c.y);
     chkVault();
+    lairShot(c.x, c.y);
+  }
+  // ---- the Sentry (ROUND 7) ----
+  function sentryHit(c) {
+    // a counted hit on the standing Sentry (called from hitCircle, kind 'sentry')
+    hit(AW.sentry, 'sentry');
+    dmg(1, c.x, c.y);
+    if (st.jackX === 1) {
+      st.jackX = 2;
+      emit('sentry', 1, c.x, c.y);
+    } else emit('sentry', 0, c.x, c.y);
+    c.on = false;
+    c.t = sentryDef.rest;
+    lairShot(c.x, c.y);
+  }
+  function stepSentry(dt) {
+    // slide the Sentry and run its rest clock
+    var sn = lair.sentry,
+      k,
+      b,
+      dx,
+      dy,
+      lim = sn.r + R + 4;
+    sn.x = (sn.x0 + sn.x1) / 2 + ((sn.x1 - sn.x0) / 2) * Math.sin(clk * 2.2);
+    if (!sn.on) {
+      if (sn.t > 0 && upNow()) sn.t = Math.max(0, sn.t - dt);
+      if (sn.t <= 0) {
+        for (k = 0; k < balls.length; k++) {
+          b = balls[k];
+          dx = b.x - sn.x;
+          dy = b.y - sn.y;
+          if (b.lv === 1 && dx * dx + dy * dy < lim * lim) return;
+        }
+        sn.on = true;
+      }
+    }
   }
   function throneMade(b) {
     // the Throne Ramp: only the lair flippers can make it
@@ -871,6 +963,36 @@ function makeSim() {
         break;
       }
     chkVault();
+    lairShot(x, y);
+  }
+  // ---- Lair Raid (ROUND 7) ----
+  function raidStart() {
+    // called when a ball lands in the lair on every raidDef.every-th visit
+    st.raid = { t: raidDef.t, n: 0, total: 0 };
+    for (var k = 0; k < 3; k++) lair.guards[k].lit = true;
+    chkVault();
+    emit('raidStart', 0);
+  }
+  function raidEnd() {
+    // the raid clock ran out, or the ball left the lair
+    emit('raidEnd', st.raid.total);
+    st.raids++;
+    st.raid = null;
+  }
+  function lairShot(x, y) {
+    // every scored lair shot comes through here (guard hit, Throne Ramp, vault capture, Sentry hit)
+    if (!st.raid) return;
+    var n = (st.raid.n = Math.min(raidDef.cap, st.raid.n + 1)),
+      p = AW.raid * n;
+    pts(p);
+    st.raid.total += p;
+    emit('raidShot', n, x, y);
+  }
+  function stepRaid(dt) {
+    // the raid clock
+    if (!st.raid || !upNow()) return;
+    st.raid.t -= dt;
+    if (st.raid.t <= 0) raidEnd();
   }
   function lairBall(dtc, py) {
     // collisions and rules for the ball (lv 1) after integration
@@ -880,6 +1002,7 @@ function makeSim() {
       rm = lair.ramp;
     for (k = 0; k < lair.segs.length; k++) hitSeg(lair.segs[k]);
     for (k = 0; k < 3; k++) hitCircle(lair.guards[k], 'guard', k);
+    if (lair.sentry.on) hitCircle(lair.sentry, 'sentry', 0);
     hitFlipper(lair.flippers[0]);
     hitFlipper(lair.flippers[1]);
     sp = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
@@ -907,8 +1030,10 @@ function makeSim() {
         ball.vx = ball.vy = 0;
         ball.still = 0;
         ball.hold = v.t = v.hold;
+        hurryCollect(ball.x, ball.y);
         if (st.vaultLit) {
-          pts(AW.vault[st.lairLv - 1]);
+          pts(AW.vault[st.lairLv - 1] * st.jackX); // the Sentry doubles one jackpot
+          st.jackX = 1;
           emit('vault', 1, ball.x, ball.y);
           st.vaults++;
           dmg(4, ball.x, ball.y);
@@ -918,6 +1043,10 @@ function makeSim() {
           }
           for (k = 0; k < 3; k++) lair.guards[k].lit = false;
           st.vaultLit = false;
+          if (st.raid) {
+            for (k = 0; k < 3; k++) lair.guards[k].lit = true;
+            st.vaultLit = true;
+          }
           if (st.lairLv < AW.vault.length) {
             st.lairLv++;
             emit('lairLevel', st.lairLv);
@@ -927,6 +1056,7 @@ function makeSim() {
           hit(500, 'vault');
           emit('vault', 0, ball.x, ball.y);
         }
+        lairShot(ball.x, ball.y);
         return;
       }
     }
@@ -1207,6 +1337,15 @@ function makeSim() {
     st.thrones = 0;
     st.loops = 0;
     st.lairT = 0;
+    st.capHits = 0;
+    st.hurry = null;
+    st.hurries = 0;
+    st.kickSp = 0;
+    st.jackX = 1;
+    st.raid = null;
+    st.raids = 0;
+    lair.sentry.on = true;
+    lair.sentry.t = 0;
     lairSaved = false;
     lairCrests = 0;
     beacon.on = true;
@@ -1564,7 +1703,6 @@ function makeSim() {
         mStep(2, ball.x, ball.y);
         if (dsegs[0].off && dsegs[1].off && dsegs[2].off) {
           pts(3000);
-          st.kick = true;
           st.banks++;
           st.bankT = 1.5;
           rising = true;
@@ -1611,6 +1749,10 @@ function makeSim() {
         }
       } else if (kind === 'guard') {
         if (-vn > 90) guardHit(c);
+      } else if (kind === 'sentry') {
+        if (-vn > 90) sentryHit(c);
+      } else if (kind === 'captive') {
+        if (-vn > 90 && ny > 0.3) captiveHit(c); // only a hit from below counts
       } else if (-vn > 90) {
         hit(250, 'target');
         c.lit = true;
@@ -1733,6 +1875,11 @@ function makeSim() {
       while (spAcc >= Math.PI) {
         spAcc -= Math.PI;
         pts(100);
+        if (!st.kick && ++st.kickSp >= kickDef.spins) {
+          st.kick = true;
+          st.kickSp = 0;
+          emit('kickLit', 0, kickback.x, kickback.y2);
+        }
         if (++spins % videoDef.spins === 0 && !st.videoLit && !st.video) {
           st.videoLit = true;
           emit('videoLit');
@@ -1768,6 +1915,49 @@ function makeSim() {
         if (!dn) rising = false;
       }
     }
+  }
+  // ---- captive ball and the vault hurry-up (ROUND 7) ----
+  function captiveHit(c) {
+    // a counted hit on the captive ball (called from hitCircle, kind 'captive')
+    hit(AW.captive, 'captive');
+    dmg(1, c.x, c.y);
+    if (st.hurry) {
+      emit('captive', 0, c.x, c.y);
+      return;
+    }
+    st.capHits++;
+    emit('captive', st.capHits, c.x, c.y);
+    if (st.capHits >= captive.need) {
+      st.capHits = 0;
+      st.hurry = { v: AW.hurryMax, t: hurryDef.t };
+      emit('hurryStart');
+      setLairOpen();
+    }
+  }
+  function hurryCollect(x, y) {
+    // called on every vault capture, before the vault pays
+    if (!st.hurry) return;
+    var v = st.hurry.v;
+    pts(v);
+    st.hurries++;
+    emit('hurry', v, x, y);
+    st.hurry = null;
+  }
+  function stepHurry(dt) {
+    // the hurry-up clock and its falling value
+    if (!st.hurry) return;
+    var k,
+      out = false;
+    for (k = 0; k < balls.length; k++) if (balls[k].x <= 360 || balls[k].lv === 1 || balls[k].lr > 0) out = true;
+    if (!out) return;
+    st.hurry.t -= dt;
+    if (st.hurry.t <= 0) {
+      emit('hurryEnd');
+      st.hurry = null;
+      return;
+    }
+    var v = Math.floor((AW.hurryMin + ((AW.hurryMax - AW.hurryMin) * st.hurry.t) / hurryDef.t) / 100) * 100;
+    st.hurry.v = Math.max(AW.hurryMin, v);
   }
   function stepEffectTimers(dt) {
     if (st.comboT > 0) {
@@ -1895,6 +2085,7 @@ function makeSim() {
     for (k = 0; k < segs.length; k++) hitSeg(segs[k]);
     for (k = 0; k < bumpers.length; k++) hitCircle(bumpers[k], 'bumper', k);
     if (ball.x < 360) for (k = 0; k < targets.length; k++) hitCircle(targets[k], 'target', k);
+    hitCircle(captive, 'captive', 0);
     hitFlipper(flippers[0]);
     hitFlipper(flippers[1]);
   }
@@ -1982,6 +2173,7 @@ function makeSim() {
         if (k === 1 || k === 2) hit(50, 'lane');
         else if (k === 0 && st.kick) {
           st.kick = false;
+          st.kickSp = 0;
           ball.x = kickback.x;
           ball.vx = 0;
           ball.vy = -900;
@@ -2240,6 +2432,7 @@ function makeSim() {
         } else {
           placeBall();
           st.kick = true;
+          st.kickSp = 0;
           st.lairOpen = true;
           lairCrests = 0;
           resetBank();
@@ -2267,6 +2460,9 @@ function makeSim() {
     stepLaneTimers(dt);
     stepSpinner(dt);
     stepDropBank(dt);
+    stepHurry(dt);
+    stepSentry(dt);
+    stepRaid(dt);
     stepEffectTimers(dt);
     stepPlayTimers(dt);
     stepLaunches();
@@ -2329,6 +2525,11 @@ function makeSim() {
     shield: shield,
     magnet: magnet,
     videoDef: videoDef,
+    captive: captive,
+    hurryDef: hurryDef,
+    kickDef: kickDef,
+    sentryDef: sentryDef,
+    raidDef: raidDef,
     flippers: flippers,
     balls: balls,
     st: st,
@@ -2391,7 +2592,12 @@ function makeSim() {
     mag: 0,
     shUp: 0,
     shHit: 0,
-    lairIn: 0
+    lairIn: 0,
+    captive: 0,
+    hurry: 0,
+    kickLit: 0,
+    sentry: 0,
+    raid: 0
   };
   var bossHp = 12,
     bossShown = 12,
@@ -2994,6 +3200,7 @@ function makeSim() {
     flash.guard = [0, 0, 0];
     flash.vault = flash.mag = flash.shat = flash.shHit = flash.shUp = flash.lairIn = 0;
     flash.crest = [0, 0];
+    flash.captive = flash.hurry = flash.kickLit = flash.sentry = flash.raid = 0;
     shV = 0;
     el('card').hidden = true;
     el('sum').hidden = true;
@@ -3162,6 +3369,15 @@ function makeSim() {
       pop('KICKBACK!', 100, 500);
       beep(170, 0.28, 'sawtooth', 0.09, 1100);
     },
+    kickLit: function (e) {
+      flash.kickLit = 1;
+      pop('KICKBACK LIT!', 100, 500);
+      tune([
+        [440, 0.07],
+        [660, 0.07],
+        [880, 0.14]
+      ]);
+    },
     spin: function (e) {
       beep(1800, 0.012, 'square', 0.018);
     },
@@ -3178,6 +3394,39 @@ function makeSim() {
         [784, 0.07],
         [1046, 0.25]
       ]);
+    },
+    captive: function (e) {
+      flash.captive = 1;
+      if (e.v) {
+        pop(e.v >= sim.captive.need ? 'HURRY-UP!' : sim.captive.need - e.v + ' TO GO', e.x, e.y - 20);
+        beep(700 + e.v * 120, 0.08, 'square', 0.09, 200);
+      } else {
+        pop('TING', e.x, e.y - 20);
+        beep(330, 0.07, 'triangle', 0.06, -60);
+      }
+    },
+    hurryStart: function (e) {
+      panel('VAULT HURRY-UP!', 'TAKE A RAMP UP TO THE VAULT: ' + sim.awards.hurryMax.toLocaleString(), C.yel, C.deep, -1);
+      tune([
+        [660, 0.08],
+        [880, 0.08],
+        [660, 0.08],
+        [1046, 0.2]
+      ]);
+    },
+    hurry: function (e) {
+      flash.hurry = 1;
+      panel('HURRY-UP!', e.v.toLocaleString() + ' COLLECTED', C.yel, C.deep, -1);
+      tune([
+        [784, 0.08],
+        [988, 0.08],
+        [1175, 0.08],
+        [1568, 0.3]
+      ]);
+    },
+    hurryEnd: function (e) {
+      beep(200, 0.25, 'sawtooth', 0.07, -80);
+      panel('HURRY-UP OVER', '', C.cream, C.coral, -1);
     },
     hideout: function (e) {
       pop('KA-CHUNK!', 150, 326);
@@ -3378,6 +3627,18 @@ function makeSim() {
     guardLit: function (e) {
       flash.guard[e.v] = 1;
     },
+    sentry: function (e) {
+      flash.sentry = 1;
+      pop(e.v ? 'x2!' : 'BONK!', e.x, e.y - 14, true, C.coral);
+      if (e.v) {
+        panel('JACKPOT DOUBLED!', 'NEXT JACKPOT ' + (sim.awards.vault[sim.st.lairLv - 1] * 2).toLocaleString(), C.coral, C.deep, -1);
+        tune([
+          [523, 0.06],
+          [784, 0.06],
+          [1046, 0.16, 1318]
+        ]);
+      } else beep(440, 0.08, 'square', 0.07, 660);
+    },
     lairLevel: function (e) {
       lampSweep(BARON, -1);
       panel(
@@ -3387,6 +3648,30 @@ function makeSim() {
         C.cream,
         -1
       );
+    },
+    raidStart: function (e) {
+      if (pq.length && pq[pq.length - 1].kind === 'cap') pq.pop(); // the raid callout replaces the lair-entry caption queued in the same frame
+      lampSweep(C.yel, 1);
+      panel('LAIR RAID!', 'EVERY SHOT IS LIT FOR ' + sim.raidDef.t + ' SECONDS', C.yel, C.deep, -1);
+      tune([
+        [392, 0.07],
+        [523, 0.07],
+        [659, 0.07],
+        [784, 0.2, 1046]
+      ]);
+    },
+    raidShot: function (e) {
+      flash.raid = 1;
+      pop('+' + (sim.awards.raid * e.v).toLocaleString(), e.x, e.y - 16, true, C.yel);
+      beep(440 + 70 * e.v, 0.08, 'square', 0.08, 660 + 70 * e.v);
+    },
+    raidEnd: function (e) {
+      panel('RAID OVER', '+' + e.v.toLocaleString(), C.yel, C.deep, -1);
+      tune([
+        [523, 0.1],
+        [392, 0.1],
+        [262, 0.25, 196]
+      ]);
     },
     beacon: function (e) {
       pop('BLEEP!', e.x, e.y + 20, false, C.coral);
@@ -5669,7 +5954,10 @@ function makeSim() {
   }
   function hintInfo() {
     var s = sim.st;
-    if (s.wizLit) {
+    if (s.hurry) {
+      HT = 'HURRY-UP: VAULT PAYS ' + s.hurry.v.toLocaleString();
+      HK = 3;
+    } else if (s.wizLit) {
       HT = 'HIDEOUT STARTS LAST STAND';
       HK = 2;
     } else if (s.mq.length) {
@@ -6913,7 +7201,25 @@ function makeSim() {
     ctx.strokeStyle = on ? C.cream : 'rgba(244,234,211,.22)';
     ctx.lineWidth = 1.6;
     ctx.stroke();
+    if (!on && sim.st.kickSp > 0) {
+      // relight progress: the dark arrow fills from the bottom up as spinner half turns count
+      var kf = Math.min(1, sim.st.kickSp / sim.kickDef.spins);
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(214,170,80,.8)';
+      ctx.fillRect(kb.x - 10, cy + 13 - 30 * kf, 20, 30 * kf);
+      ctx.restore();
+    }
     ctx.globalAlpha = 1;
+    if (flash.kickLit > 0.02 && !calm) {
+      ctx.globalAlpha = flash.kickLit;
+      ctx.strokeStyle = C.brass;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(kb.x, cy - 2, 10 + (1 - flash.kickLit) * 12, 0, 6.2832);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     if (fk > 0.02 && !calm) {
       // kickback burst: ring at the kicker and streaks up the channel
       ctx.globalAlpha = fk;
@@ -7151,6 +7457,19 @@ function makeSim() {
     disc(LX, LY, 2.6, C.cream);
     lift(s.x + s.w, s.y, za);
     disc(LX, LY, 2.6, C.cream);
+    if (!sim.st.kick) {
+      // cue above the spinner: spinning it relights the kickback; half turns left
+      var kt = 'KICKBACK ' + (sim.kickDef.spins - sim.st.kickSp);
+      lift(s.x + 12, s.y - 25, 0);
+      ctx.font = '700 10px ' + FB;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = INK;
+      ctx.strokeText(kt, LX, LY);
+      ctx.fillStyle = C.brass;
+      ctx.fillText(kt, LX, LY);
+    }
   }
 
   function ballZ(b) {
@@ -7315,7 +7634,8 @@ function makeSim() {
       need = !(L.guards[0].lit && L.guards[1].lit && L.guards[2].lit),
       pu = calm ? 0 : Math.sin(now / 130),
       lv = s.lairLv,
-      jv = sim.awards.vault[lv - 1];
+      jv = sim.awards.vault[lv - 1] * s.jackX,
+      jt = 'JACKPOT ' + jv.toLocaleString() + (s.jackX === 2 ? ' x2' : '');
     ctx = mc;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(llc, 0, offY * sy * dpr);
@@ -7346,9 +7666,9 @@ function makeSim() {
     ctx.fillText('LAIR LEVEL ' + lv, 200, 232);
     ctx.font = '16px ' + FD;
     ctx.fillStyle = C.coral;
-    ctx.fillText('JACKPOT ' + jv.toLocaleString(), 201.5, 253.5);
+    ctx.fillText(jt, 201.5, 253.5);
     ctx.fillStyle = s.vaultLit ? C.yel : '#c9a6ff';
-    ctx.fillText('JACKPOT ' + jv.toLocaleString(), 200, 252);
+    ctx.fillText(jt, 200, 252);
     if (s.vaultLit) {
       ctx.font = '700 12px ' + FB;
       ctx.fillStyle = C.yel;
@@ -7358,7 +7678,10 @@ function makeSim() {
     }
     ctx.restore();
     arrow(cx, rm.ey + 17, need ? 1 + 0.16 * pu : 1, need ? C.brass : C.mint, need ? 0.85 + 0.15 * pu : 0.4); // the Throne Ramp lights a guard while any is still dark
+    drawRaid(now);
     drawVault(now);
+    drawSentry(now);
+    drawHurryUp(now);
     if (!s.over)
       for (k = 0; k < sim.balls.length; k++) {
         b = sim.balls[k];
@@ -7373,6 +7696,152 @@ function makeSim() {
       }
     drawPops(1);
   }
+  // ---- ROUND 7 drawing. All four draw with the current ctx in table coordinates ----
+  function drawCaptive(now) {
+    // main table: the captive ball behind the drop bank, its three hit pips, and the hurry-up value while one runs
+    var c = sim.captive,
+      s = sim.st,
+      f = calm ? 0 : flash.captive,
+      hu = s.hurry,
+      k,
+      ox = f * 2 * Math.sin(now / 20),
+      pu = calm ? 1 : 0.5 + 0.5 * Math.sin(now / 150);
+    shad(c.x + 2, c.y + 4, c.r + 7, c.r + 5, 0.5);
+    cyl(c.x, c.y, c.r + 4, 3, INK, '#3a2a55'); // the cradle: a short inked pocket with a dark lip
+    disc(c.x, c.y - 3, c.r + 1.5, f > 0.3 || hu ? C.yel : '#1a1230');
+    drawBallAt({ x: c.x + ox, y: c.y - f * 2, h: 0 });
+    for (k = 0; k < c.need; k++) {
+      // hit pips under the ball: filled = counted, with a number for the count
+      disc(c.x + (k - 1) * 14, c.y + 22, 4.5, INK);
+      disc(c.x + (k - 1) * 14, c.y + 22, 3, hu || k < s.capHits ? C.yel : 'rgba(255,255,255,.22)');
+    }
+    if (hu && !s.over) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 9px ' + FB;
+      ctx.fillStyle = C.coral;
+      ctx.fillText('HURRY-UP', 269, 403);
+      ctx.font = '13px ' + FD;
+      ctx.fillStyle = C.yel;
+      ctx.globalAlpha = 0.8 + 0.2 * pu;
+      ctx.fillText(hu.v.toLocaleString(), 269, 416);
+      ctx.restore();
+    }
+  }
+
+  function drawSentry(now) {
+    // upper table: the Sentry sliding across the mouth of the Throne Ramp, and its slot
+    var sn = sim.lair.sentry,
+      f = flash.sentry,
+      up = sn.on;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 12;
+    line(sn.x0, sn.y, sn.x1, sn.y);
+    ctx.strokeStyle = '#1a0a3a';
+    ctx.lineWidth = 8;
+    line(sn.x0, sn.y, sn.x1, sn.y);
+    if (!up) {
+      ctx.globalAlpha = 0.6;
+      disc(sn.x, sn.y, sn.r - 2, INK);
+      disc(sn.x, sn.y, sn.r - 4, '#5a3a4a');
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      return;
+    }
+    shad(sn.x + 2, sn.y + 4, sn.r + 6, sn.r + 4, 0.5);
+    cyl(sn.x, sn.y, sn.r, 7, '#a8402f', f > 0.05 ? C.cream : C.coral);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(sn.x, sn.y - 7, sn.r, 0, 6.2832);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 10px ' + FB;
+    ctx.fillStyle = INK;
+    ctx.fillText('x2', sn.x, sn.y - 7);
+    ctx.restore();
+  }
+
+  function drawRaid(now) {
+    // upper table: the Lair Raid tint, clock and next-shot value (drawn under the vault and the guards)
+    var raid = sim.st.raid,
+      def = sim.raidDef,
+      left;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (raid) {
+      tableShape(ctx);
+      ctx.globalAlpha = (calm ? 0.12 : 0.1 + 0.04 * Math.sin(now / 120)) + 0.15 * flash.raid;
+      ctx.fillStyle = C.mint;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      left = Math.max(0, raid.t);
+      ctx.font = '16px ' + FD;
+      ctx.fillStyle = C.mint;
+      ctx.fillText('LAIR RAID ' + Math.ceil(left), 200, 410);
+      ctx.fillStyle = INK;
+      ctx.fillRect(140, 424, 120, 6);
+      ctx.fillStyle = C.mint;
+      ctx.fillRect(141, 425, 118 * Math.min(1, left / def.t), 4);
+      ctx.font = '700 13px ' + FB;
+      ctx.fillStyle = C.cream;
+      ctx.fillText('NEXT SHOT +' + (sim.awards.raid * Math.min(def.cap, raid.n + 1)).toLocaleString(), 200, 446);
+    } else {
+      left = def.every - (sim.st.lairVisits % def.every);
+      ctx.font = '700 11px ' + FB;
+      ctx.fillStyle = C.cream;
+      ctx.fillText(left === 1 ? 'RAID NEXT VISIT' : 'RAID IN ' + left + ' VISITS', 200, 420);
+    }
+    ctx.restore();
+  }
+
+  function drawHurryUp(now) {
+    // upper table: the hurry-up value counting down by the vault
+    var s = sim.st,
+      v = sim.lair.vault,
+      hu = s.hurry,
+      f = flash.hurry,
+      fr;
+    if (f > 0.02 && !hu) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, f);
+      ctx.strokeStyle = C.yel;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.r + 6 + (1 - f) * 22, 0, 6.2832);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (!hu) return;
+    fr = Math.max(0, hu.t / sim.hurryDef.t);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(v.x, v.y, v.r + 5, -1.5708, 4.7124);
+    ctx.stroke();
+    ctx.strokeStyle = fr > 0.25 ? C.yel : C.coral;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(v.x, v.y, v.r + 5, -1.5708, -1.5708 + 6.2832 * fr);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 9px ' + FB;
+    ctx.fillStyle = C.coral;
+    ctx.fillText('HURRY-UP', v.x, v.y - v.r - 24);
+    ctx.font = '15px ' + FD;
+    ctx.fillStyle = C.yel;
+    ctx.fillText(hu.v.toLocaleString(), v.x, v.y - v.r - 12);
+    ctx.restore();
+  }
+
   function drawBeacon(now) {
     // Signal Beacon sweeping inside the top arc, and the Top Loop lane sign
     var b = sim.beacon,
@@ -7772,6 +8241,7 @@ function makeSim() {
     drawLanes(now);
     drawHideout(now);
     drawBeacon(now);
+    drawCaptive(now);
     for (k = 0; k < 3; k++) {
       // top lamps
       b = sim.rolls[k];
@@ -8155,6 +8625,11 @@ function makeSim() {
     flash.shHit = Math.max(0, flash.shHit - dt * 5);
     flash.shUp = Math.max(0, flash.shUp - dt * 2);
     flash.lairIn = Math.max(0, flash.lairIn - dt * 1.5);
+    flash.captive = Math.max(0, flash.captive - dt * 3);
+    flash.hurry = Math.max(0, flash.hurry - dt * 1.5);
+    flash.kickLit = Math.max(0, flash.kickLit - dt * 1.5);
+    flash.sentry = Math.max(0, flash.sentry - dt * 3);
+    flash.raid = Math.max(0, flash.raid - dt * 2);
     for (k = 0; k < 3; k++) flash.guard[k] = Math.max(0, flash.guard[k] - d);
     for (k = 0; k < 2; k++) flash.crest[k] = Math.max(0, flash.crest[k] - dt * 1.8);
     shV += ((sim.shield.up ? 1 : 0) - shV) * Math.min(1, dt * (sim.shield.up ? 7 : 4));
