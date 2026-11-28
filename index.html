@@ -1703,7 +1703,6 @@ function makeSim() {
         mStep(2, ball.x, ball.y);
         if (dsegs[0].off && dsegs[1].off && dsegs[2].off) {
           pts(3000);
-          st.kick = true;
           st.banks++;
           st.bankT = 1.5;
           rising = true;
@@ -1876,6 +1875,11 @@ function makeSim() {
       while (spAcc >= Math.PI) {
         spAcc -= Math.PI;
         pts(100);
+        if (!st.kick && ++st.kickSp >= kickDef.spins) {
+          st.kick = true;
+          st.kickSp = 0;
+          emit('kickLit', 0, kickback.x, kickback.y2);
+        }
         if (++spins % videoDef.spins === 0 && !st.videoLit && !st.video) {
           st.videoLit = true;
           emit('videoLit');
@@ -2169,6 +2173,7 @@ function makeSim() {
         if (k === 1 || k === 2) hit(50, 'lane');
         else if (k === 0 && st.kick) {
           st.kick = false;
+          st.kickSp = 0;
           ball.x = kickback.x;
           ball.vx = 0;
           ball.vy = -900;
@@ -2427,6 +2432,7 @@ function makeSim() {
         } else {
           placeBall();
           st.kick = true;
+          st.kickSp = 0;
           st.lairOpen = true;
           lairCrests = 0;
           resetBank();
@@ -3362,6 +3368,15 @@ function makeSim() {
       flash.kick = 1;
       pop('KICKBACK!', 100, 500);
       beep(170, 0.28, 'sawtooth', 0.09, 1100);
+    },
+    kickLit: function (e) {
+      flash.kickLit = 1;
+      pop('KICKBACK LIT!', 100, 500);
+      tune([
+        [440, 0.07],
+        [660, 0.07],
+        [880, 0.14]
+      ]);
     },
     spin: function (e) {
       beep(1800, 0.012, 'square', 0.018);
@@ -7186,7 +7201,25 @@ function makeSim() {
     ctx.strokeStyle = on ? C.cream : 'rgba(244,234,211,.22)';
     ctx.lineWidth = 1.6;
     ctx.stroke();
+    if (!on && sim.st.kickSp > 0) {
+      // relight progress: the dark arrow fills from the bottom up as spinner half turns count
+      var kf = Math.min(1, sim.st.kickSp / sim.kickDef.spins);
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(214,170,80,.8)';
+      ctx.fillRect(kb.x - 10, cy + 13 - 30 * kf, 20, 30 * kf);
+      ctx.restore();
+    }
     ctx.globalAlpha = 1;
+    if (flash.kickLit > 0.02 && !calm) {
+      ctx.globalAlpha = flash.kickLit;
+      ctx.strokeStyle = C.brass;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(kb.x, cy - 2, 10 + (1 - flash.kickLit) * 12, 0, 6.2832);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     if (fk > 0.02 && !calm) {
       // kickback burst: ring at the kicker and streaks up the channel
       ctx.globalAlpha = fk;
@@ -7424,6 +7457,19 @@ function makeSim() {
     disc(LX, LY, 2.6, C.cream);
     lift(s.x + s.w, s.y, za);
     disc(LX, LY, 2.6, C.cream);
+    if (!sim.st.kick) {
+      // cue above the spinner: spinning it relights the kickback; half turns left
+      var kt = 'KICKBACK ' + (sim.kickDef.spins - sim.st.kickSp);
+      lift(s.x + 12, s.y - 25, 0);
+      ctx.font = '700 10px ' + FB;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = INK;
+      ctx.strokeText(kt, LX, LY);
+      ctx.fillStyle = C.brass;
+      ctx.fillText(kt, LX, LY);
+    }
   }
 
   function ballZ(b) {
