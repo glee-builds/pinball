@@ -400,6 +400,42 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
             passDef.save, st.saveUsed false, a spent kickback is re-armed (st.kick true, kickSp 0), st.passage false.
    events   updraft i x y      the Updraft caught a stalling ball on ramp i (once per climb)
             passage 0 x y      Safe Passage handed out (v = 1 if it re-armed a spent kickback, else 0)
+   ROUND 9 (Spell COMET: variety, nothing to lose).
+   exports  cometDef {word:'COMET', t:20}  the word to spell and the seconds a Comet Shower lasts
+   st       comet    0..word.length letters lit so far (persist across balls; back to 0 when the word completes; reset by newGame)
+            shower   seconds of Comet Shower left (0 = not running). A main-table clock: it stands still while the ball is upstairs. Survives a drained ball
+            showers  Comet Showers started this game
+   rules    Each of these lights the next letter: a major shot (main ramp crest, Hideout capture, landing in the lair), a Top Loop, a finished drop bank.
+            No letter lights while a shower runs. There is no time limit on spelling and nothing takes a letter away.
+            The last letter starts a Comet Shower: for cometDef.t seconds bumpers, side targets and drop targets pay double (before the usual multipliers).
+   events   cometLetter n x y  letter n lit (1..word.length); the last one is followed by showerStart
+            showerStart        Comet Shower began (st.shower set, st.comet back to 0)
+            showerEnd          Comet Shower ran out
+   ROUND 10 (Tonight's Headline, more ways to 2x, ball powers: variety, nothing to lose). Three workers, one part each.
+   exports  headDef  {t:20, kinds:['frenzy','gold','moon']}  Tonight's Headline: seconds a headline lasts, and the three moods (the existing mystery effects)
+            dblDef   {t:15}  seconds one Double Score award lasts
+            powerDef {fire:12}  seconds the ball stays a Fireball
+   st       headline  null or {k, t}: k = index into headDef.kinds, t seconds left (display only; the effect itself is st.frenzy / st.gold / st.lowG)
+            headBall  ball number that already got its headline (one per ball number; a saved or extra ball does not get a second one)
+            dbl       seconds of Double Score left (0 = off). All points are x2 while it runs (on top of every other multiplier). A main-table clock
+            fire      seconds of Fireball left (0 = off). A main-table clock
+            bubble    true while the ball carries a Bubble
+   rules    Tonight's Headline (worker A): the first launch of each ball number picks one kind at random and starts that effect for headDef.t seconds:
+            'frenzy' st.frenzy, 'gold' st.gold, 'moon' st.lowG (each set to at least headDef.t).
+            Double Score (worker A): each of these sets st.dbl to at least dblDef.t: a Team Relay, an Encore, the skill shot (top-lamp skill). Multiball's own
+            x2 is unchanged and stacks.
+            Fireball (worker B): once Ember is recruited, every Hideout kick-out makes the ball a Fireball for powerDef.fire seconds. While st.fire > 0 a hit on
+            any standing drop target knocks down the whole bank (each target scores as usual), and one hit destroys the Gloom Shield.
+            Bubble (worker B): lighting all three top lamps gives the ball a Bubble (st.bubble true; no second one while it is held). A ball about to be lost
+            down EITHER outlane with a Bubble is bounced back up into play instead, and the Bubble pops (st.bubble false). The lit kickback goes first on the
+            left: a ball the kickback saves keeps its Bubble. It survives a drained ball; reset by newGame.
+   events   headline k         headline k began
+            double src x y     Double Score started or refreshed; src 'relay' | 'encore' | 'skill'
+            doubleEnd          Double Score ran out
+            fireStart          the ball became a Fireball
+            fireEnd            the Fireball ran out
+            bubbleOn           the ball gained a Bubble
+            bubblePop 0 x y    the Bubble saved a ball at x,y and popped
    events   captive n x y      counted captive hit; v = capHits after it (1, 2, then 3 together with hurryStart), or 0 for a hit while a hurry-up runs
             hurryStart         vault hurry-up began (st.hurry set); followed by lairOpen if the lair was not already lit
             hurry v x y        hurry-up collected at the vault, v = points (before multipliers)
@@ -528,7 +564,11 @@ function makeSim() {
     sentryDef = { rest: 5 },
     raidDef = { every: 3, t: 20, cap: 8 },
     updraftDef = { u: 260 },
-    passDef = { save: 15 };
+    passDef = { save: 15 },
+    cometDef = { word: 'COMET', t: 20 },
+    headDef = { t: 20, kinds: ['frenzy', 'gold', 'moon'] },
+    dblDef = { t: 15 },
+    powerDef = { fire: 12 };
   var videoDef = { lanes: 3, t: 12, maxHits: 3, spins: 14 },
     spins = 0,
     vSp = 0,
@@ -1127,6 +1167,7 @@ function makeSim() {
     if (st.rampT > 0 && st.rampLast !== i && st.rampLast >= 0) {
       pts(1500);
       emit('relay', 0, x, y);
+      dblStart('relay', x, y);
       st.relays++;
     }
     st.rampLast = i;
@@ -1162,8 +1203,80 @@ function makeSim() {
       emit('superJackpot', st.wiz.jack, x, y);
     }
   }
+  function cometLetter(x, y) {
+    // ROUND 9, Spell COMET: light the next letter; the last one starts a Comet Shower
+    if (st.shower > 0) return;
+    st.comet++;
+    emit('cometLetter', st.comet, x, y);
+    if (st.comet >= cometDef.word.length) {
+      st.comet = 0;
+      st.shower = cometDef.t;
+      st.showers++;
+      emit('showerStart');
+    }
+  }
+  function stepShower(dt) {
+    // called only while the main table's clocks run
+    if (st.shower > 0) {
+      st.shower -= dt;
+      if (st.shower <= 0) {
+        st.shower = 0;
+        emit('showerEnd');
+      }
+    }
+  }
+  function stepDouble(dt) {
+    // Double Score and headline clocks. Called only while the main table's clocks run.
+    if (st.dbl > 0) {
+      st.dbl -= dt;
+      if (st.dbl <= 0) {
+        st.dbl = 0;
+        emit('doubleEnd');
+      }
+    }
+    if (st.headline) {
+      st.headline.t -= dt;
+      if (st.headline.t <= 0) st.headline = null;
+    }
+  }
+  function dblStart(src, x, y) {
+    // Double Score: the award that starts it is paid before this call, so it is not doubled itself
+    st.dbl = Math.max(st.dbl, dblDef.t);
+    emit('double', src, x, y);
+  }
+  function stepPowers(dt) {
+    // Fireball clock. Called only while the main table's clocks run.
+    if (st.fire > 0) {
+      st.fire -= dt;
+      if (st.fire <= 0) {
+        st.fire = 0;
+        emit('fireEnd');
+      }
+    }
+  }
+  function startFire() {
+    // the Hideout kicked a ball out with Ember recruited: Fireball (a running one is only topped up)
+    if (!st.heroes[1]) return;
+    var was = st.fire > 0;
+    st.fire = powerDef.fire;
+    if (!was) emit('fireStart');
+  }
+  function bubbleSave(k) {
+    // a ball about to be lost down an outlane (k 0 left, 3 right) with a Bubble: bounce it back up into play
+    if (!st.bubble) return false;
+    st.bubble = false;
+    ball.ol = -1;
+    ball.vx = 0;
+    ball.vy = -900;
+    ball.x = k === 0 ? kickback.x : lanes[3].x0 + 13;
+    ball.ign = 0.3;
+    pts(500); // the outlane's usual 500
+    emit('bubblePop', 0, ball.x, ball.y);
+    return true;
+  }
   function major(x, y) {
     // a major shot (ramp crest, hideout capture, lair entry): chain within 5 s
+    cometLetter(x, y);
     st.chain = chainT > 0 ? st.chain + 1 : 1;
     chainT = 5;
     if (st.chain >= 2) emit('chain', st.chain, x, y);
@@ -1176,6 +1289,7 @@ function makeSim() {
   function combos(i, x, y) {
     if (lastRI === i && clk - lastRT <= 6) {
       combo2('encore', AW.encore, x, y);
+      dblStart('encore', x, y);
       lastRI = -1;
     } else {
       lastRI = i;
@@ -1321,7 +1435,7 @@ function makeSim() {
     events.push({ t: t, v: v, x: x, y: y });
   }
   function pts(n) {
-    st.score += n * st.mult * (st.mb ? 2 : 1) * (st.gold > 0 ? 3 : 1) * (st.wiz ? 3 : 1);
+    st.score += n * st.mult * (st.mb ? 2 : 1) * (st.gold > 0 ? 3 : 1) * (st.wiz ? 3 : 1) * (st.dbl > 0 ? 2 : 1);
   }
   function hit(n, kind, idx) {
     // a scoring hit; quick chains build the combo
@@ -1330,6 +1444,7 @@ function makeSim() {
       if (kind === 'roll' && idx === 1) {
         pts(2000);
         emit('surprise', 'skill');
+        dblStart('skill');
       }
     }
     st.combo = st.comboT > 0 ? Math.min(30, st.combo + 1) : 1;
@@ -1404,6 +1519,14 @@ function makeSim() {
     st.raid = null;
     st.raids = 0;
     st.passage = false;
+    st.comet = 0;
+    st.shower = 0;
+    st.showers = 0;
+    st.headline = null;
+    st.headBall = 0;
+    st.dbl = 0;
+    st.fire = 0;
+    st.bubble = false;
     lair.sentry.on = true;
     lair.sentry.t = 0;
     lairSaved = false;
@@ -1489,6 +1612,17 @@ function makeSim() {
     if (!st.saveUsed) st.save = 6;
     st.skill = !st.mb;
     sup = !st.mb;
+    if (st.headBall !== st.ball && !st.mb && !st.wiz) {
+      // Tonight's Headline: one random mood per ball number
+      st.headBall = st.ball;
+      var hk = (Math.random() * headDef.kinds.length) | 0,
+        hn = headDef.kinds[hk];
+      if (hn === 'frenzy') st.frenzy = Math.max(st.frenzy, headDef.t);
+      else if (hn === 'gold') st.gold = Math.max(st.gold, headDef.t);
+      else st.lowG = Math.max(st.lowG, headDef.t);
+      st.headline = { k: hk, t: headDef.t };
+      emit('headline', hk);
+    }
     launchT = clk;
     emit('launch', p);
     return true;
@@ -1745,6 +1879,7 @@ function makeSim() {
         hit(25, 'sling');
         emit('sling', 0, ball.x, ball.y);
       } else if (s.shield && -vn > 90) {
+        if (st.fire > 0) shield.hits = 2; // Fireball: this one hit takes the rest
         shield.hits++;
         emit('shieldHit', 3 - shield.hits, ball.x, ball.y);
         hit(250, 'shield');
@@ -1755,18 +1890,18 @@ function makeSim() {
         }
         dmg(1, ball.x, ball.y);
       } else if (s.drop !== undefined && -vn > 90) {
-        s.off = true;
-        drops[s.drop].down = true;
-        hit(200, 'drop');
-        emit('drop', s.drop, ball.x, ball.y);
-        dmg(1, ball.x, ball.y);
-        mStep(2, ball.x, ball.y);
+        knockDrop(s);
+        if (st.fire > 0)
+          dsegs.forEach(function (d) {
+            if (!d.off) knockDrop(d);
+          }); // Fireball: the whole bank in one hit
         if (dsegs[0].off && dsegs[1].off && dsegs[2].off) {
           pts(3000);
           st.banks++;
           st.bankT = 1.5;
           rising = true;
           emit('bank');
+          cometLetter(200, 445);
           setLairOpen();
           if (st.banks >= 2 && !ebBank && !st.extraLit) {
             ebBank = true;
@@ -1776,6 +1911,14 @@ function makeSim() {
         }
       } else if (-vn > 220) emit('wall', -vn);
     }
+  }
+  function knockDrop(s) {
+    s.off = true;
+    drops[s.drop].down = true;
+    hit(200 * (st.shower > 0 ? 2 : 1), 'drop');
+    emit('drop', s.drop, ball.x, ball.y);
+    dmg(1, ball.x, ball.y);
+    mStep(2, ball.x, ball.y);
   }
   function hitCircle(c, kind, idx) {
     var ox = ball.x - c.x,
@@ -1799,7 +1942,7 @@ function makeSim() {
         }
         sup = false;
         st.bumps++;
-        hit(100 * (st.frenzy > 0 ? 5 : 1), 'bumper');
+        hit(100 * (st.frenzy > 0 ? 5 : 1) * (st.shower > 0 ? 2 : 1), 'bumper');
         emit('bumper', idx, c.x, c.y);
         dmg(1, c.x, c.y);
         mStep(1, c.x, c.y);
@@ -1814,7 +1957,7 @@ function makeSim() {
       } else if (kind === 'captive') {
         if (-vn > 90 && ny > 0.3) captiveHit(c); // only a hit from below counts
       } else if (-vn > 90) {
-        hit(250, 'target');
+        hit(250 * (st.shower > 0 ? 2 : 1), 'target');
         c.lit = true;
         emit('target', idx);
         dmg(2, c.x, c.y);
@@ -2036,6 +2179,9 @@ function makeSim() {
     if (live) {
       // the mystery star comes and goes while a ball is in play
       st.play += dt;
+      stepShower(dt);
+      stepDouble(dt);
+      stepPowers(dt);
       if (st.hideCd > 0) st.hideCd = Math.max(0, st.hideCd - dt);
       if (st.boss) {
         st.boss.t -= dt;
@@ -2115,6 +2261,7 @@ function makeSim() {
       hideout.t = 0;
       ball.hold = 0;
       hidT = clk;
+      startFire();
       ball.ign = 0.6;
       ball.vx = 300 + Math.random() * 80;
       ball.vy = -150 + Math.random() * 200;
@@ -2190,6 +2337,7 @@ function makeSim() {
       st.loops++;
       hit(AW.loop, 'loop');
       emit('loop', st.loops, ball.x, ball.y);
+      cometLetter(ball.x, ball.y);
       if (st.loops % 2 === 0) setLairOpen();
     }
   }
@@ -2239,6 +2387,8 @@ function makeSim() {
           ball.vx = 0;
           ball.vy = -900;
           emit('kickback', 0, ball.x, ball.y);
+        } else if ((k === 0 || k === 3) && bubbleSave(k)) {
+          // the Bubble pops
         } else ball.ol = k;
       }
     }
@@ -2431,6 +2581,10 @@ function makeSim() {
       pts(1000);
       emit('bonus', st.mult);
       recruit(2);
+      if (!st.bubble) {
+        st.bubble = true;
+        emit('bubbleOn');
+      }
     }
   }
   function stepSaveTimer(dt) {
@@ -2466,6 +2620,8 @@ function makeSim() {
         st.frenzy = 0;
         st.gold = 0;
         st.lowG = 0;
+        st.headline = null;
+        st.fire = 0;
         st.mystery = null;
         var again = st.extra > 0; // extra ball: same ball number again
         if (again) st.extra--;
@@ -2594,6 +2750,10 @@ function makeSim() {
     raidDef: raidDef,
     updraftDef: updraftDef,
     passDef: passDef,
+    cometDef: cometDef,
+    headDef: headDef,
+    dblDef: dblDef,
+    powerDef: powerDef,
     flippers: flippers,
     balls: balls,
     st: st,
@@ -2661,7 +2821,9 @@ function makeSim() {
     hurry: 0,
     kickLit: 0,
     sentry: 0,
-    raid: 0
+    raid: 0,
+    comet: 0,
+    cometN: 0
   };
   var bossHp = 12,
     bossShown = 12,
@@ -3290,7 +3452,7 @@ function makeSim() {
     flash.guard = [0, 0, 0];
     flash.vault = flash.mag = flash.shat = flash.shHit = flash.shUp = flash.lairIn = 0;
     flash.crest = [0, 0];
-    flash.captive = flash.hurry = flash.kickLit = flash.sentry = flash.raid = 0;
+    flash.captive = flash.hurry = flash.kickLit = flash.sentry = flash.raid = flash.comet = flash.cometN = 0;
     shV = 0;
     el('card').hidden = true;
     el('sum').hidden = true;
@@ -3462,6 +3624,29 @@ function makeSim() {
       flash.kick = 1;
       pop('KICKBACK!', 100, 500);
       beep(170, 0.28, 'sawtooth', 0.09, 1100);
+    },
+    fireStart: function (e) {
+      panel('FIREBALL!', 'ONE HIT DROPS THE WHOLE BANK', HERO[1].c, C.deep, 1);
+      tune([
+        [392, 0.07],
+        [587, 0.07],
+        [784, 0.16]
+      ]);
+    },
+    fireEnd: function (e) {
+      beep(300, 0.12, 'triangle', 0.05, -120);
+    },
+    bubbleOn: function (e) {
+      panel('BUBBLE BALL!', 'SAVES ONE OUTLANE DRAIN', HERO[2].c, C.deep, 2);
+      tune([
+        [523, 0.07],
+        [698, 0.07],
+        [1046, 0.16]
+      ]);
+    },
+    bubblePop: function (e) {
+      pop('POP!', e.x, e.y, false, HERO[2].c);
+      beep(900, 0.09, 'sine', 0.08, 500);
     },
     kickLit: function (e) {
       flash.kickLit = 1;
@@ -3709,6 +3894,59 @@ function makeSim() {
         [784, 0.08],
         [1046, 0.22]
       ]);
+    },
+    headline: function (e) {
+      panel(
+        "TONIGHT'S HEADLINE",
+        ['BUMPER FRENZY!', 'GOLDEN NIGHT: ALL SCORES X3', 'MOON GRAVITY!'][e.v],
+        C.cream,
+        C.deep,
+        -1
+      );
+      tune([
+        [392, 0.08],
+        [523, 0.08],
+        [659, 0.08],
+        [784, 0.2]
+      ]);
+    },
+    double: function (e) {
+      panel(
+        'DOUBLE SCORE!',
+        { relay: 'TEAM RELAY', encore: 'ENCORE', skill: 'SKILL SHOT' }[e.v] + ': ' + sim.dblDef.t + ' SECONDS',
+        C.yel,
+        C.deep,
+        -1
+      );
+      tune([
+        [523, 0.07],
+        [784, 0.07],
+        [1046, 0.07],
+        [1568, 0.2]
+      ]);
+    },
+    doubleEnd: function (e) {
+      beep(330, 0.15, 'sine', 0.05, 220);
+    },
+    cometLetter: function (e) {
+      flash.comet = 1;
+      flash.cometN = e.v;
+      pop(sim.cometDef.word.charAt(e.v - 1) + '!', e.x, e.y, true, C.yel);
+      beep(440 + e.v * 110, 0.12, 'triangle', 0.08, 700 + e.v * 130);
+    },
+    showerStart: function (e) {
+      flash.comet = 1;
+      panel('COMET SHOWER!', 'BUMPERS AND TARGETS PAY DOUBLE', C.yel, C.deep, -1);
+      tune([
+        [523, 0.07],
+        [659, 0.07],
+        [784, 0.07],
+        [1046, 0.07],
+        [1318, 0.2]
+      ]);
+    },
+    showerEnd: function (e) {
+      beep(392, 0.2, 'sine', 0.06, 262);
     },
     lairSave: function (e) {
       pop('NOT YET!', e.x, e.y, true, C.coral);
@@ -7587,6 +7825,138 @@ function makeSim() {
     // lift of a ball: its ramp or wire height
     return b.h * ZR + 5;
   }
+  function drawComet(now) {
+    var s = sim.st,
+      word = sim.cometDef.word,
+      n = s.comet,
+      sh = s.shower > 0,
+      pu = sh ? (calm ? 1 : 0.5 + 0.5 * Math.sin(now / 130)) : 0,
+      k,
+      x,
+      y,
+      lit,
+      fl,
+      tag;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (k = 0; k < word.length; k++) {
+      x = 200 + (k - 2) * 25;
+      y = 552 + (k - 2) * (k - 2) * 3;
+      lit = sh || k < n;
+      fl = !sh && k + 1 === flash.cometN ? flash.comet : 0;
+      shad(x + 1, y + 2, 13, 10, 0.35);
+      disc(x, y, 11.5, INK);
+      disc(x, y, 9.5, lit ? C.yel : C.deep);
+      if (lit) {
+        ctx.globalAlpha = sh ? 0.45 + 0.55 * pu : 1;
+        disc(x, y, 9.5, C.yel);
+        ctx.globalAlpha = 1;
+      }
+      if (fl > 0.02) {
+        ctx.globalAlpha = calm ? 0.6 : fl;
+        ctx.strokeStyle = C.cream;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, 12 + (calm ? 0 : (1 - fl) * 8), 0, 6.2832);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      ctx.font = '700 13px ' + FD;
+      ctx.fillStyle = lit ? INK : C.cream;
+      ctx.globalAlpha = lit ? 1 : 0.3;
+      ctx.fillText(word.charAt(k), x, y + 1);
+      ctx.globalAlpha = 1;
+    }
+    if (sh) {
+      tag = 'COMET SHOWER ' + Math.ceil(s.shower);
+      ctx.font = '700 12px ' + FB;
+      ctx.textBaseline = 'alphabetic';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = INK;
+      ctx.strokeText(tag, 200, 530);
+      ctx.fillStyle = C.yel;
+      ctx.fillText(tag, 200, 530);
+    }
+    ctx.restore();
+  }
+  function drawDouble(now) {
+    // a 2X tag while Double Score runs, and the headline tag while Tonight's Headline runs (left of the flippers, clear of BALL SAVER ON)
+    var s = sim.st,
+      names = ['BUMPER FRENZY', 'GOLDEN NIGHT', 'MOON GRAVITY'],
+      tx;
+    if (!(s.dbl > 0) && !s.headline) return;
+    ctx.save();
+    ctx.fillStyle = C.yel;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '700 13px ' + FB;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = INK;
+    if (s.dbl > 0) {
+      tx = '2X ' + Math.ceil(s.dbl) + 'S';
+      ctx.strokeText(tx, s.headline ? 90 : 185, 716);
+      ctx.fillText(tx, s.headline ? 90 : 185, 716);
+    }
+    if (s.headline) {
+      tx = names[s.headline.k] + ' ' + Math.ceil(s.headline.t) + 'S';
+      ctx.strokeText(tx, s.dbl > 0 ? 270 : 185, 716);
+      ctx.fillText(tx, s.dbl > 0 ? 270 : 185, 716);
+    }
+    ctx.restore();
+  }
+  function drawPowers(now) {
+    // Fireball glow and flame licks, Bubble ring: around each main-table ball (same maths as drawBallAt)
+    var st = sim.st,
+      k,
+      b,
+      z,
+      sc,
+      rx,
+      ry,
+      j,
+      an,
+      fl;
+    if (st.over || (!(st.fire > 0) && !st.bubble)) return;
+    for (k = 0; k < sim.balls.length; k++) {
+      b = sim.balls[k];
+      if (b.lv !== 0 || b.h > 0.001 || b.rp >= 0 || b.lr !== 0) continue;
+      z = ballZ(b);
+      lift(b.x, b.y, z);
+      sc = 1 / (1 + ((chp - (LY + TP) * sy) * SA) / (chp * PK));
+      rx = sim.R * 1.28;
+      ry = rx / (QS * CA * sc);
+      if (st.fire > 0) {
+        ctx.fillStyle = HERO[1].c;
+        ctx.globalAlpha = 0.28;
+        ctx.beginPath();
+        ctx.ellipse(LX, LY, rx * 1.7, ry * 1.7, 0, 0, 6.2832);
+        ctx.fill();
+        ctx.globalAlpha = 0.7;
+        ctx.beginPath();
+        for (j = 0; j < 5; j++) {
+          // flame licks that trail up the screen; they flicker unless motion is toned down
+          an = -1.5708 + (j - 2) * 0.55;
+          fl = rx * (1.7 + (calm ? 0.3 : 0.5 * Math.abs(Math.sin(now / 90 + j * 2.1))));
+          ctx.moveTo(LX + Math.cos(an - 0.35) * rx, LY + Math.sin(an - 0.35) * ry);
+          ctx.lineTo(LX + Math.cos(an) * fl, LY + Math.sin(an) * fl * (ry / rx));
+          ctx.lineTo(LX + Math.cos(an + 0.35) * rx, LY + Math.sin(an + 0.35) * ry);
+        }
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      if (st.bubble) {
+        ctx.strokeStyle = HERO[2].c;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = calm ? 0.9 : 0.65 + 0.3 * Math.sin(now / 200);
+        ctx.beginPath();
+        ctx.ellipse(LX, LY, rx * 1.5, ry * 1.5, 0, 0, 6.2832);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
   function drawBallAt(b) {
     var z = ballZ(b),
       s;
@@ -8536,6 +8906,7 @@ function makeSim() {
         ctx.restore();
       }
     }
+    drawComet(now);
     if (!s.over)
       for (k = 0; k < sim.balls.length; k++) {
         // every ball's shadow stays on its own surface (felt, or the lair deck)
@@ -8680,6 +9051,8 @@ function makeSim() {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
+    drawDouble(now);
+    drawPowers(now);
     drawPops(0);
     if (s.save > 0 && !s.over && !s.mb) {
       ctx.fillStyle = C.yel;
@@ -8745,6 +9118,7 @@ function makeSim() {
     flash.kickLit = Math.max(0, flash.kickLit - dt * 1.5);
     flash.sentry = Math.max(0, flash.sentry - dt * 3);
     flash.raid = Math.max(0, flash.raid - dt * 2);
+    flash.comet = Math.max(0, flash.comet - dt * 1.6);
     for (k = 0; k < 3; k++) flash.guard[k] = Math.max(0, flash.guard[k] - d);
     for (k = 0; k < 2; k++) flash.crest[k] = Math.max(0, flash.crest[k] - dt * 1.8);
     shV += ((sim.shield.up ? 1 : 0) - shV) * Math.min(1, dt * (sim.shield.up ? 7 : 4));
