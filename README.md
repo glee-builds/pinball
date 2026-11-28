@@ -13,7 +13,7 @@ Play: https://glee-builds.github.io/pinball/
 What to aim for:
 
 - Light all three top lamps to raise the multiplier (up to x5). Lighting them also recruits Tide. Each new flipper press moves the lit lamps one step that way (lane change), so you can steer the ball's next lamp.
-- Shoot the two ramps. Shoot the Skyline Ramp on the left or the Rooftop Run on the right, hard enough to climb. Either ramp recruits Kite. A weak shot stalls and rolls back out. The entrance arrow pulses when that ramp is a shot worth taking.
+- Shoot the two ramps. Shoot the Skyline Ramp on the left or the Rooftop Run on the right, hard enough to climb. Either ramp recruits Kite. A weak shot stalls and rolls back out until Kite is recruited. After that, Kite's Updraft carries a weak shot over the top. The entrance arrow pulses when that ramp is a shot worth taking.
 - Make both ramps within six seconds for a Team Relay bonus.
 - Drop the ball into the Hideout on the left to recruit Ember. It also gives a mystery prize about every 20 seconds of play, and the star on it shows when one is ready.
 - Recruit all three heroes of The Alley Guard (Kite on either ramp, Ember in the Hideout, Tide with the top lamps) to start a showdown with Baron Gloom. Bumpers and drop targets hit for 1, side targets, the Hideout and the Skyline Ramp for 2, the Rooftop Run and a finished drop bank for 3. Beat him for 25,000 points. The heroes reset after the showdown.
@@ -28,6 +28,7 @@ What to aim for:
 - Gloom's Lair, the upper table: while the lair is lit, a crest on either ramp carries the ball up a wire and the view pans up to a full table of its own, with its own two flippers. The main table waits: its clocks (missions, showdown, Last Stand, ball saver) stand still until the ball comes back down. The lair is lit at the start of every ball, and relit by a drop bank, the start of a showdown, three ramp crests, the Signal Beacon, or every second Top Loop. It only takes a ball when one ball is in play.
   - Hit the three Gloom's Guards to light the vault. The Throne Ramp on the lair's left side lights a guard too (7,500 x your lair level), and only the lair flippers can make it.
   - A lit vault only takes a ball shot by a lair flipper. A jackpot pays 30,000 at lair level 1, 50,000 at level 2 and 75,000 at level 3, and raises the level. An unlit vault takes any slow ball for 500.
+  - Safe Passage: a vault jackpot sends the ball home protected. When it lands back on the main table the ball saver runs for 15 seconds and a spent kickback is lit again.
   - The Sentry: a red target sliding back and forth across the mouth of the Throne Ramp. Hit it for 500 and it doubles your next vault jackpot, then ducks for 5 seconds. The jackpot readout shows x2 until you collect it.
   - Lair Raid: every third trip up starts a raid. All three guards light, the vault stays lit, and for 20 seconds every lair shot pays an extra bonus that grows with each shot: 1,000, then 2,000, up to 8,000. It ends when the clock runs out or the ball leaves the lair.
   - Fall between the lair flippers and the ball rides the exit wire back down to the left lane. It never costs a ball. A drain in the first 4 seconds of a visit is kicked back up once.
