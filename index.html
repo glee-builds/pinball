@@ -295,7 +295,7 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
    exports  lair  {segs  walls, top arc, slopes into the flippers, two slings (id:'sling', kick 430); ONLY lv 1 balls hit these (NOT in sim.segs),
                    flippers [left, right]  same fields and size as sim.flippers, same positions; driven by the same inputs (setFlipper(0), setFlipper(1)),
                    guards [{i,x,y,r:13,lit}] x3 "Gloom's Guards",
-                   vault {x,y,r:22,t,hold:1.0,shot:1.5}  saucer at the top; t = seconds the ball is still held; a LIT vault only takes a ball a lair flipper hit within 'shot' s,
+                   vault {x,y,r:40,t,hold:1.0,shot:1.5}  saucer at the top; t = seconds the ball is still held; a LIT vault only takes a ball a lair flipper hit within 'shot' s,
                    entry {x,y}  where a ball arriving from a ramp drops in,
                    ramp  "Throne Ramp": same fields as a main ramp (ex0,ex1,ey entrance, path, crest, exit, cum, len); entered only by lv 1 balls (b.rp 0 while b.lv 1),
                    exitPath [{x,y,h}]  wire on the MAIN table from above the arc down the left side to the left inlane}
@@ -322,7 +322,7 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
             lairExit 0 x y    ball left the lair and starts riding lair.exitPath
             beacon 0 x y      Signal Beacon hit (+awards.beacon, lights the lair);  loop n x y  Top Loop made, n = loops this game (+awards.loop)
    ROUND 6 (last rules round: shield, magnet, extra ball, match, video mode, combos). Rules plus three small data additions; no existing geometry changed.
-   exports  shield  {x0:298,y0:309,x1:356,y1:297,up,hits}  "Gloom Shield": a slanted seg across the Rooftop Run entrance (ramps[1], ey 302). Also in segs with shield:true; off:true while down (draw nothing for it, draw from this object). up true while standing; hits = hits taken so far (0..3)
+   exports  shield  {x0:262,y0:316,x1:356,y1:297,up,hits}  "Gloom Shield": a slanted seg across the Rooftop Run entrance (ramps[1], ey 302). Also in segs with shield:true; off:true while down (draw nothing for it, draw from this object). up true while standing; hits = hits taken so far (0..3)
             magnet  {x:185,y:631,r:20,t}  "Tide's Undertow" catch zone just above the gap between the main flippers (x,y computed from the flipper rest tips). t = seconds a caught ball is still held (0 = empty; held ball sits at x,y)
             videoDef  {lanes:3,t:12,maxHits:3,spins:14}  Rooftop Chase constants (spins = scoring spinner half turns that light it)
    ball     mg  true while held by the magnet (draw it pinned at magnet.x,y like a hideout ball)
@@ -484,9 +484,9 @@ function makeSim() {
   add(360, 250, 390, 225, { oneWay: true, nx: -25 / gl, ny: -30 / gl, e: 0.3 }); // lane gate: up only
 
   add(330, 200, 330, 290); // orbit rail: channel beside the shooter lane (open at both ends)
-  add(298, 309, 356, 297, { shield: true, off: true }); // Gloom Shield: stands across the Rooftop Run entrance during a showdown
+  add(262, 316, 356, 297, { shield: true, off: true }); // Gloom Shield: stands across the Rooftop Run entrance during a showdown
   var sseg = segs[segs.length - 1],
-    shield = { x0: 298, y0: 309, x1: 356, y1: 297, up: false, hits: 0 },
+    shield = { x0: 262, y0: 316, x1: 356, y1: 297, up: false, hits: 0 },
     shieldWant = false;
 
   var bumpers = [
@@ -664,7 +664,7 @@ function makeSim() {
   var RIDE = 340,
     LMIN = 500,
     LDEC = 800,
-    RMIN = 350,
+    RMIN = 250, // lowered from 350: a softer shot still enters the Rooftop Run
     RDEC = 1500;
   function mkRamp(o) {
     // precompute cumulative lengths; h comes from the path points
@@ -710,7 +710,7 @@ function makeSim() {
     mkRamp({
       i: 1,
       name: 'Rooftop Run',
-      ex0: 298,
+      ex0: 262, // widened from 298 so the Rooftop Run is as easy to find as the Skyline Ramp
       ex1: 358,
       ey: 302,
       min: RMIN,
@@ -756,7 +756,7 @@ function makeSim() {
       { i: 1, x: 200, y: 300, r: 13, lit: false },
       { i: 2, x: 265, y: 330, r: 13, lit: false }
     ],
-    vault: { x: 200, y: 118, r: 22, t: 0, hold: 1.0, shot: 1.5 },
+    vault: { x: 200, y: 118, r: 40, t: 0, hold: 1.0, shot: 1.5 }, // r raised from 22: a bigger target for the long shot up the lair
     sentry: { x: 46, y: 384, r: 10, x0: 30, x1: 62, on: true, t: 0 },
     entry: { x: 330, y: 105 },
     ramp: {
@@ -1714,10 +1714,10 @@ function makeSim() {
         s.shield &&
         t >= 0 &&
         t <= 1 &&
-        (ball.x - s.x1) * 12 + (ball.y - s.y1) * 58 < 0 &&
-        ball.vx * 12 + ball.vy * 58 >= 0
+        (ball.x - s.x1) * -dy + (ball.y - s.y1) * dx < 0 &&
+        ball.vx * -dy + ball.vy * dx >= 0
       )
-        return; // Gloom Shield: a ball coming down the channel from above passes through (normal 12,58 points down)
+        return; // Gloom Shield: a ball coming down the channel from above passes through (the seg's own normal -dy,dx points down)
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       var ox = ball.x - (s.x1 + dx * t),
         oy = ball.y - (s.y1 + dy * t),
