@@ -864,6 +864,7 @@ function makeSim() {
         lairSaved = false;
         emit('lairEnter', 0, b.x, b.y);
         major(b.x, b.y);
+        if (st.lairVisits % raidDef.every === 0) raidStart();
       } else {
         var q = P[P.length - 1];
         b.x = q.x;
@@ -880,6 +881,7 @@ function makeSim() {
   }
   function lairLeave(b, quiet) {
     // lv 1 ball drains past the lair flippers (or got outside the walls): ride the exit wire down the main table
+    if (st.raid) raidEnd();
     if (!quiet) emit('lairExit', 0, b.x, Math.min(b.y, H));
     var e = lair.exitPath[0];
     b.lv = 0;
@@ -938,15 +940,31 @@ function makeSim() {
   // ---- Lair Raid (ROUND 7). STUBS: the bodies are filled in by the Lair Raid task ----
   function raidStart() {
     // called when a ball lands in the lair on every raidDef.every-th visit
+    st.raid = { t: raidDef.t, n: 0, total: 0 };
+    for (var k = 0; k < 3; k++) lair.guards[k].lit = true;
+    chkVault();
+    emit('raidStart', 0);
   }
   function raidEnd() {
     // the raid clock ran out, or the ball left the lair
+    emit('raidEnd', st.raid.total);
+    st.raids++;
+    st.raid = null;
   }
   function lairShot(x, y) {
     // every scored lair shot comes through here (guard hit, Throne Ramp, vault capture, Sentry hit)
+    if (!st.raid) return;
+    var n = (st.raid.n = Math.min(raidDef.cap, st.raid.n + 1)),
+      p = AW.raid * n;
+    pts(p);
+    st.raid.total += p;
+    emit('raidShot', n, x, y);
   }
   function stepRaid(dt) {
     // the raid clock
+    if (!st.raid || !upNow()) return;
+    st.raid.t -= dt;
+    if (st.raid.t <= 0) raidEnd();
   }
   function lairBall(dtc, py) {
     // collisions and rules for the ball (lv 1) after integration
@@ -997,6 +1015,10 @@ function makeSim() {
           }
           for (k = 0; k < 3; k++) lair.guards[k].lit = false;
           st.vaultLit = false;
+          if (st.raid) {
+            for (k = 0; k < 3; k++) lair.guards[k].lit = true;
+            st.vaultLit = true;
+          }
           if (st.lairLv < AW.vault.length) {
             st.lairLv++;
             emit('lairLevel', st.lairLv);
@@ -3505,6 +3527,31 @@ function makeSim() {
         C.cream,
         -1
       );
+    },
+    raidStart: function (e) {
+      pq.length = 0; // the raid callout replaces the lair-entry caption fired in the same frame
+      pcur = null;
+      lampSweep(C.yel, 1);
+      panel('LAIR RAID!', 'EVERY SHOT IS LIT FOR ' + sim.raidDef.t + ' SECONDS', C.yel, C.deep, -1);
+      tune([
+        [392, 0.07],
+        [523, 0.07],
+        [659, 0.07],
+        [784, 0.2, 1046]
+      ]);
+    },
+    raidShot: function (e) {
+      flash.raid = 1;
+      pop('+' + (sim.awards.raid * e.v).toLocaleString(), e.x, e.y - 16, true, C.yel);
+      beep(440 + 70 * e.v, 0.08, 'square', 0.08, 660 + 70 * e.v);
+    },
+    raidEnd: function (e) {
+      panel('RAID OVER', '+' + e.v.toLocaleString(), C.yel, C.deep, -1);
+      tune([
+        [523, 0.1],
+        [392, 0.1],
+        [262, 0.25, 196]
+      ]);
     },
     beacon: function (e) {
       pop('BLEEP!', e.x, e.y + 20, false, C.coral);
@@ -7505,6 +7552,36 @@ function makeSim() {
 
   function drawRaid(now) {
     // upper table: the Lair Raid tint, clock and next-shot value (drawn under the vault and the guards)
+    var raid = sim.st.raid,
+      def = sim.raidDef,
+      left;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (raid) {
+      tableShape(ctx);
+      ctx.globalAlpha = (calm ? 0.12 : 0.1 + 0.04 * Math.sin(now / 120)) + 0.15 * flash.raid;
+      ctx.fillStyle = C.mint;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      left = Math.max(0, raid.t);
+      ctx.font = '16px ' + FD;
+      ctx.fillStyle = C.mint;
+      ctx.fillText('LAIR RAID ' + Math.ceil(left), 200, 410);
+      ctx.fillStyle = INK;
+      ctx.fillRect(140, 424, 120, 6);
+      ctx.fillStyle = C.mint;
+      ctx.fillRect(141, 425, 118 * Math.min(1, left / def.t), 4);
+      ctx.font = '700 13px ' + FB;
+      ctx.fillStyle = C.cream;
+      ctx.fillText('NEXT SHOT +' + (sim.awards.raid * Math.min(def.cap, raid.n + 1)).toLocaleString(), 200, 446);
+    } else {
+      left = def.every - (sim.st.lairVisits % def.every);
+      ctx.font = '700 11px ' + FB;
+      ctx.fillStyle = C.cream;
+      ctx.fillText(left === 1 ? 'RAID NEXT VISIT' : 'RAID IN ' + left + ' VISITS', 200, 420);
+    }
+    ctx.restore();
   }
 
   function drawHurryUp(now) {
