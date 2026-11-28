@@ -389,6 +389,17 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
             Lair Raid: when a ball lands in the lair on a visit number divisible by raidDef.every, all three guards light (so the vault is lit) and for raidDef.t
             seconds (lair time) every lair shot (guard hit, Throne Ramp, any vault capture, Sentry hit) also pays awards.raid x n, n = raid shots so far, capped at
             raidDef.cap. A vault jackpot during a raid relights the guards at once, so the vault stays lit. The raid ends at 0 or when the ball leaves the lair.
+   ROUND 8 (two helpers that make the game easier; no new points).
+   exports  updraftDef {u:260}  Kite's Updraft: slowest speed a main-ramp climb is allowed to fall to once Kite is recruited
+            passDef    {save:15}  Safe Passage: seconds of ball saver handed out when the ball comes home from a vault jackpot
+   ball     ud  true once the Updraft has caught this ramp climb (so 'updraft' fires once per climb); cleared when the ball enters a ramp
+   st       passage  true from a vault JACKPOT until the ball finishes the exit wire ride; reset by newGame
+   rules    Kite's Updraft: while st.heroes[0], a ball climbing a MAIN ramp (not the Throne Ramp) before the crest never falls below updraftDef.u, so a weak
+            shot is carried over the crest instead of rolling back. The shot that recruits Kite still has to be made the hard way.
+            Safe Passage: a vault jackpot sets st.passage. When that ball lands back on the main table at the end of lair.exitPath: st.save becomes at least
+            passDef.save, st.saveUsed false, a spent kickback is re-armed (st.kick true, kickSp 0), st.passage false.
+   events   updraft i x y      the Updraft caught a stalling ball on ramp i (once per climb)
+            passage 0 x y      Safe Passage handed out (v = 1 if it re-armed a spent kickback, else 0)
    events   captive n x y      counted captive hit; v = capHits after it (1, 2, then 3 together with hurryStart), or 0 for a hit while a hurry-up runs
             hurryStart         vault hurry-up began (st.hurry set); followed by lairOpen if the lair was not already lit
             hurry v x y        hurry-up collected at the vault, v = points (before multipliers)
@@ -515,7 +526,9 @@ function makeSim() {
     hurryDef = { t: 30 },
     kickDef = { spins: 16 },
     sentryDef = { rest: 5 },
-    raidDef = { every: 3, t: 20, cap: 8 };
+    raidDef = { every: 3, t: 20, cap: 8 },
+    updraftDef = { u: 260 },
+    passDef = { save: 15 };
   var videoDef = { lanes: 3, t: 12, maxHits: 3, spins: 14 },
     spins = 0,
     vSp = 0,
@@ -890,6 +903,7 @@ function makeSim() {
         b.vx = 0;
         b.vy = 260;
         b.lr = 0;
+        passageGrant(b);
       }
       return;
     }
@@ -1054,6 +1068,7 @@ function makeSim() {
           emit('vault', 1, ball.x, ball.y);
           st.vaults++;
           dmg(4, ball.x, ball.y);
+          passageArm();
           if (!ebVault && !st.extraLit) {
             ebVault = true;
             litExtra();
@@ -1202,11 +1217,21 @@ function makeSim() {
       b.vy = ((e.y - a.y) / sl) * b.ru;
     }
   }
+  function updraft(b, r) {
+    // ROUND 8, Kite's Updraft. STUB: the Updraft worker fills this in. Called every step of a climb before the crest.
+  }
+  function passageArm() {
+    // ROUND 8, Safe Passage. STUB: the Safe Passage worker fills this in. Called on a vault jackpot.
+  }
+  function passageGrant(b) {
+    // ROUND 8, Safe Passage. STUB: the Safe Passage worker fills this in. Called when a ball lands on the main table off the exit wire.
+  }
   function rampStep(b, dt) {
     var r = b.lv === 1 ? lair.ramp : ramps[b.rp];
     if (!b.rc) {
       b.ru -= r.dec * dt;
       if (b.ru < -900) b.ru = -900;
+      updraft(b, r);
     }
     b.rs += b.ru * dt;
     if (b.rs <= 0) {
@@ -1361,6 +1386,7 @@ function makeSim() {
     st.jackX = 1;
     st.raid = null;
     st.raids = 0;
+    st.passage = false;
     lair.sentry.on = true;
     lair.sentry.t = 0;
     lairSaved = false;
@@ -2547,6 +2573,8 @@ function makeSim() {
     kickDef: kickDef,
     sentryDef: sentryDef,
     raidDef: raidDef,
+    updraftDef: updraftDef,
+    passDef: passDef,
     flippers: flippers,
     balls: balls,
     st: st,
