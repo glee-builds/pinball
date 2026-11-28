@@ -8,7 +8,7 @@ Play: https://glee-builds.github.io/pinball/
 
 - Touch the left or right half of the table to flip.
 - Hold anywhere, then let go, to launch. A longer hold is a harder launch.
-- Tap **Start game** first. Sound only begins after that tap.
+- Tap **Play** first. Sound only begins after that tap.
 
 What to aim for:
 

@@ -100,23 +100,19 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 }
 .hint[hidden]{display:none}
 /* cover-style start card: masthead, splash, tagline. Only while .cv is set. */
-.cv-only,.price,.subt{display:none}
+.cv-only,.subt{display:none}
 .mast{display:contents}
-.card:not(.cv) #splash,.card:not(.cv) .subt,.card:not(.cv) .price{display:none!important}
+.card:not(.cv) #splash,.card:not(.cv) .subt,.card:not(.cv) .links{display:none!important}
 .card.cv{
   top:50%;width:min(360px,calc(100% - 10px));max-height:calc(100% - 10px);padding:0;gap:0;
   background:var(--cream) radial-gradient(rgba(150,110,50,.22) 1px,transparent 1.5px) 0 0/5px 5px;
 }
-.card.cv .cv-only,.card.cv .price,.card.cv .subt{display:block}
+.card.cv .cv-only,.card.cv .subt{display:block}
 .card.cv .subt{display:flex}
 .card.cv .mast{
   display:block;position:relative;padding:8px 8px 0;background:var(--blu) radial-gradient(rgba(8,16,60,.38) 1.3px,transparent 1.8px) 0 0/6px 6px;border-bottom:4px solid #15101d;
 }
 .card.cv h1{font-size:min(37px,9.9vw);letter-spacing:.01em;padding:4px 0 8px;text-wrap:nowrap}
-.price{
-  position:absolute;right:6px;top:5px;width:38px;padding:2px 0 1px;font:700 18px var(--font-body);color:#15101d;background:var(--cream);border:2.5px solid #15101d;transform:rotate(3deg);box-shadow:2px 2px 0 #15101d;line-height:1.1;z-index:2;
-}
-.price i{display:block;font:700 8px var(--font-body);letter-spacing:.12em;font-style:normal;opacity:.7}
 .subt{
   display:flex;justify-content:space-between;align-items:center;margin:0 -8px;padding:3px 10px 3px;background:var(--coral);border-top:3px solid #15101d;
   font:700 16px var(--font-body);letter-spacing:.2em;color:var(--cream);text-shadow:1px 1px 0 #15101d;
@@ -130,14 +126,25 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .card.cv .body{display:flex;flex-direction:column;gap:6px;padding:10px 12px 12px;flex:0 1 auto;min-height:0;overflow:hidden}
 .card .body{display:contents}
 .card.cv p{font-size:16px}
-.card.cv p#cardMore{font-size:14.5px;line-height:1.2;opacity:.9}
+/* clean cover: hero Play button, quiet links row, one panel at a time, quiet score rail */
+.card.cv .go{font-size:26px;padding:14px 10px}
+.card.cv .links{display:flex;justify-content:center;gap:18px}
+.lnk{font:700 15px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:#15101d;background:none;border:0;border-bottom:2px solid #15101d;border-radius:0;padding:0 10px;min-height:44px;box-shadow:none}
+.lnk[hidden]{display:none}
+.bestline{font-size:19px}
+.bestline b{font-weight:700}
+.card.cv.pn #splash,.card.cv.pn .tag,.card.cv.pn #cardText,.card.cv.pn #homeBest{display:none}
+.how{list-style:square;margin:0;padding:0 0 0 20px;text-align:left;font-size:15px;line-height:1.25;flex:0 1 auto;min-height:0;overflow-y:auto;touch-action:pan-y}
+.how li{margin:0 0 6px}.how li::marker{color:var(--coral)}
+.how[hidden]{display:none}
+body.home .score,body.home .meta,body.home #hud{visibility:hidden}
 @media (max-height:900px){
   .card{padding:12px 14px 12px;gap:6px}.card h1{font-size:25px}.card p{font-size:17px}.card .final{font-size:20px}.card p.sum{font-size:16px}
   .go{padding:9px;font-size:18px}.recs{font-size:15px;gap:5px}.rh{font-size:14px}.found span{font-size:12px;padding:1px 6px}
-  .card.cv{padding:0;gap:0}.card.cv h1{font-size:min(37px,9.9vw)}.card.cv p{font-size:15.5px}
+  .card.cv{padding:0;gap:0}.card.cv h1{font-size:min(37px,9.9vw)}.card.cv p{font-size:15.5px}.card.cv .go{font-size:22px;padding:11px 10px}
 }
 @media (max-height:720px){
-  #splash{height:100px}.card.cv p#cardMore{font-size:13.5px}.card.cv .body{gap:5px;padding:8px 12px 10px}
+  #splash{height:100px}.how{font-size:14px}.card.cv .body{gap:5px;padding:8px 12px 10px}
 }
 #gut{pointer-events:none}
 #vid{inset:auto;display:none;pointer-events:none}
@@ -149,7 +156,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .mw[hidden]{display:none}
 </style>
 </head>
-<body>
+<body class="home">
 <div class="rail">
   <div class="score" id="score" aria-live="off">0</div>
   <div class="meta">
@@ -170,7 +177,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
   <canvas id="vid" aria-label="Rooftop Chase: dodge the falling hazards. Tap the left or right half of the screen to move the hero."></canvas>
   <div id="pad"></div>
   <div class="card cv" id="card">
-    <div class="mast"><div class="price" aria-hidden="true"><i>ONLY</i>12c</div>
+    <div class="mast">
     <h1 id="cardTitle">Comet Alley</h1>
     <div class="subt"><span>THE ALLEY GUARD</span><b>No. 1</b></div></div>
     <canvas id="splash" class="cv-only" role="img" aria-label="The three heroes burst out as Baron Gloom looms behind them"></canvas>
@@ -178,11 +185,21 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
     <div class="body">
     <p class="final" id="final" hidden></p>
     <div class="match" id="match" hidden><span>Match</span><b class="reel" id="mScore">00</b><span>vs</span><b class="reel" id="mSpin">--</b><span class="mw" id="mWin" hidden>MATCH!</span></div>
-    <p id="cardText">Touch the left or right half of the table to flip. Hold anywhere, then let go, to launch the ball.</p>
-    <p id="cardMore">Recruit three heroes: Kite on the ramps, Ember in the Hideout, Tide with the top lamps. Start their missions at the Hideout, beat Baron Gloom, then earn Last Stand. Light the lock with both side targets, then lock two balls for multiball.</p>
+    <p id="cardText">Tap left or right to flip. Hold, then let go, to launch.</p>
+    <p class="bestline" id="homeBest" hidden></p>
+    <ul id="cardMore" class="how" hidden>
+      <li>Flip: tap the left or right half of the table.</li>
+      <li>Launch: hold anywhere, then let go.</li>
+      <li>Recruit Kite on the ramps, Ember in the Hideout, Tide with the top lamps.</li>
+      <li>All three in starts the showdown with Baron Gloom.</li>
+    </ul>
     <p class="sum" id="sum" hidden></p>
     <div class="recs" id="recs" hidden></div>
-    <button class="go" id="go" type="button">Start game</button>
+    <button class="go" id="go" type="button">Play</button>
+    <div class="links cv-only" id="links">
+      <button class="lnk" id="howBtn" type="button" aria-expanded="false">How to play</button>
+      <button class="lnk" id="recBtn" type="button" aria-expanded="false" hidden>Records</button>
+    </div>
     </div>
   </div>
   <div class="hint" id="hint" hidden>Hold, then let go to launch</div>
@@ -2807,6 +2824,31 @@ function makeSim() {
     n = Math.round(n);
     return Math.floor(n / 60) + ':' + ('0' + (n % 60)).slice(-2);
   }
+  // home card: the How to play and Records links swap the cover picture for one panel
+  function closePanels() {
+    el('card').classList.remove('pn');
+    el('cardMore').hidden = true;
+    el('recs').hidden = true;
+    el('howBtn').textContent = 'How to play';
+    el('howBtn').setAttribute('aria-expanded', 'false');
+    el('recBtn').textContent = 'Records';
+    el('recBtn').setAttribute('aria-expanded', 'false');
+  }
+  function togglePanel(btn, panel) {
+    var open = btn.getAttribute('aria-expanded') === 'true';
+    closePanels();
+    if (open) return;
+    el('card').classList.add('pn');
+    el(panel).hidden = false;
+    btn.textContent = 'Back';
+    btn.setAttribute('aria-expanded', 'true');
+  }
+  el('howBtn').addEventListener('click', function () {
+    togglePanel(el('howBtn'), 'cardMore');
+  });
+  el('recBtn').addEventListener('click', function () {
+    togglePanel(el('recBtn'), 'recs');
+  });
   function renderRecs(nw) {
     nw = nw || {};
     function row(label, val, isNew) {
@@ -3168,6 +3210,7 @@ function makeSim() {
   });
 
   el('go').addEventListener('click', function () {
+    document.body.classList.remove('home');
     initAudio();
     wake();
     sim.newGame();
@@ -3952,7 +3995,9 @@ function makeSim() {
       saveRec();
       el('best').textContent = bestScore().toLocaleString();
       el('cardTitle').textContent = g.score > prev && g.score > 0 ? 'New personal best' : 'Game over';
-      el('card').classList.remove('cv');
+      el('card').classList.remove('cv', 'pn');
+      el('homeBest').hidden = true;
+      closePanels();
       el('final').hidden = false;
       el('final').textContent = g.score.toLocaleString() + ' points';
       el('mScore').textContent = (Math.floor(g.score / 10) % 10) + '0';
@@ -3962,7 +4007,6 @@ function makeSim() {
       el('mWin').hidden = true;
       el('match').hidden = false;
       el('cardText').hidden = true;
-      el('cardMore').hidden = true;
       el('sum').textContent =
         'Missions ' +
         game.missions +
@@ -8583,10 +8627,14 @@ function makeSim() {
   }
 
   if (rec.games > 0 || rec.top.length) {
-    el('cardMore').hidden = true;
-    el('cardText').textContent =
-      'Missions start at the Hideout. Beat Baron Gloom and earn Last Stand. Lock two balls for multiball.';
     renderRecs();
+    el('recs').hidden = true;
+    el('recBtn').hidden = false;
+    if (bestScore() > 0) {
+      el('cardText').hidden = true;
+      el('homeBest').hidden = false;
+      el('homeBest').innerHTML = 'Your best: <b>' + bestScore().toLocaleString() + '</b>';
+    }
   }
 
   resize();
