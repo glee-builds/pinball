@@ -1167,6 +1167,7 @@ function makeSim() {
     if (st.rampT > 0 && st.rampLast !== i && st.rampLast >= 0) {
       pts(1500);
       emit('relay', 0, x, y);
+      dblStart('relay', x, y);
       st.relays++;
     }
     st.rampLast = i;
@@ -1225,7 +1226,23 @@ function makeSim() {
     }
   }
   function stepDouble(dt) {
-    // ROUND 10 STUB, worker A: Double Score and headline clocks. Called only while the main table's clocks run.
+    // Double Score and headline clocks. Called only while the main table's clocks run.
+    if (st.dbl > 0) {
+      st.dbl -= dt;
+      if (st.dbl <= 0) {
+        st.dbl = 0;
+        emit('doubleEnd');
+      }
+    }
+    if (st.headline) {
+      st.headline.t -= dt;
+      if (st.headline.t <= 0) st.headline = null;
+    }
+  }
+  function dblStart(src, x, y) {
+    // Double Score: the award that starts it is paid before this call, so it is not doubled itself
+    st.dbl = Math.max(st.dbl, dblDef.t);
+    emit('double', src, x, y);
   }
   function stepPowers(dt) {
     // ROUND 10 STUB, worker B: Fireball clock. Called only while the main table's clocks run.
@@ -1245,6 +1262,7 @@ function makeSim() {
   function combos(i, x, y) {
     if (lastRI === i && clk - lastRT <= 6) {
       combo2('encore', AW.encore, x, y);
+      dblStart('encore', x, y);
       lastRI = -1;
     } else {
       lastRI = i;
@@ -1390,7 +1408,7 @@ function makeSim() {
     events.push({ t: t, v: v, x: x, y: y });
   }
   function pts(n) {
-    st.score += n * st.mult * (st.mb ? 2 : 1) * (st.gold > 0 ? 3 : 1) * (st.wiz ? 3 : 1);
+    st.score += n * st.mult * (st.mb ? 2 : 1) * (st.gold > 0 ? 3 : 1) * (st.wiz ? 3 : 1) * (st.dbl > 0 ? 2 : 1);
   }
   function hit(n, kind, idx) {
     // a scoring hit; quick chains build the combo
@@ -1399,6 +1417,7 @@ function makeSim() {
       if (kind === 'roll' && idx === 1) {
         pts(2000);
         emit('surprise', 'skill');
+        dblStart('skill');
       }
     }
     st.combo = st.comboT > 0 ? Math.min(30, st.combo + 1) : 1;
@@ -1566,6 +1585,17 @@ function makeSim() {
     if (!st.saveUsed) st.save = 6;
     st.skill = !st.mb;
     sup = !st.mb;
+    if (st.headBall !== st.ball && !st.mb && !st.wiz) {
+      // Tonight's Headline: one random mood per ball number
+      st.headBall = st.ball;
+      var hk = (Math.random() * headDef.kinds.length) | 0,
+        hn = headDef.kinds[hk];
+      if (hn === 'frenzy') st.frenzy = Math.max(st.frenzy, headDef.t);
+      else if (hn === 'gold') st.gold = Math.max(st.gold, headDef.t);
+      else st.lowG = Math.max(st.lowG, headDef.t);
+      st.headline = { k: hk, t: headDef.t };
+      emit('headline', hk);
+    }
     launchT = clk;
     emit('launch', p);
     return true;
@@ -2548,6 +2578,7 @@ function makeSim() {
         st.frenzy = 0;
         st.gold = 0;
         st.lowG = 0;
+        st.headline = null;
         st.mystery = null;
         var again = st.extra > 0; // extra ball: same ball number again
         if (again) st.extra--;
@@ -3795,6 +3826,39 @@ function makeSim() {
         [784, 0.08],
         [1046, 0.22]
       ]);
+    },
+    headline: function (e) {
+      panel(
+        "TONIGHT'S HEADLINE",
+        ['BUMPER FRENZY!', 'GOLDEN NIGHT: ALL SCORES X3', 'MOON GRAVITY!'][e.v],
+        C.cream,
+        C.deep,
+        -1
+      );
+      tune([
+        [392, 0.08],
+        [523, 0.08],
+        [659, 0.08],
+        [784, 0.2]
+      ]);
+    },
+    double: function (e) {
+      panel(
+        'DOUBLE SCORE!',
+        { relay: 'TEAM RELAY', encore: 'ENCORE', skill: 'SKILL SHOT' }[e.v] + ': ' + sim.dblDef.t + ' SECONDS',
+        C.yel,
+        C.deep,
+        -1
+      );
+      tune([
+        [523, 0.07],
+        [784, 0.07],
+        [1046, 0.07],
+        [1568, 0.2]
+      ]);
+    },
+    doubleEnd: function (e) {
+      beep(330, 0.15, 'sine', 0.05, 220);
     },
     cometLetter: function (e) {
       // ROUND 9 STUB: the display worker fills this in
@@ -7686,7 +7750,29 @@ function makeSim() {
     // ROUND 9 STUB, worker C: the five COMET letter lamps on the main table, and the Comet Shower look
   }
   function drawDouble(now) {
-    // ROUND 10 STUB, worker A: a 2X tag with its seconds left while st.dbl > 0, and the headline tag while st.headline
+    // a 2X tag while Double Score runs, and the headline tag while Tonight's Headline runs (left of the flippers, clear of BALL SAVER ON)
+    var s = sim.st,
+      names = ['BUMPER FRENZY', 'GOLDEN NIGHT', 'MOON GRAVITY'],
+      tx;
+    if (!(s.dbl > 0) && !s.headline) return;
+    ctx.save();
+    ctx.fillStyle = C.yel;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '700 13px ' + FB;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = INK;
+    if (s.dbl > 0) {
+      tx = '2X ' + Math.ceil(s.dbl) + 'S';
+      ctx.strokeText(tx, s.headline ? 90 : 185, 716);
+      ctx.fillText(tx, s.headline ? 90 : 185, 716);
+    }
+    if (s.headline) {
+      tx = names[s.headline.k] + ' ' + Math.ceil(s.headline.t) + 'S';
+      ctx.strokeText(tx, s.dbl > 0 ? 270 : 185, 716);
+      ctx.fillText(tx, s.dbl > 0 ? 270 : 185, 716);
+    }
+    ctx.restore();
   }
   function drawPowers(now) {
     // ROUND 10 STUB, worker B: Fireball glow and Bubble ring around each main-table ball

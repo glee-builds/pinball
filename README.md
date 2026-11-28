@@ -40,6 +40,8 @@ What to aim for:
 - Extra ball: your 2nd drop bank and your first vault jackpot each light it once, then drop a ball in the Hideout to collect it. If you drain with one banked, SHOOT AGAIN lights by the plunger and you replay the same ball.
 - Rooftop Chase: spin the spinner to light it (every 14 half turns), then drop a ball in the Hideout. The table freezes and a rooftop run takes over. Tap the left or right half of the screen to dodge falling hazards. Three hits or 12 seconds ends it. Every dodge scores 1,000, and getting through with no hits adds 5,000.
 - Super skill shot: make a ramp crest within 4 seconds of a plunger launch, before the ball touches a bumper, for 5,000. It does not count in multiball.
+- Tonight's Headline: the first launch of each ball number starts one random mood for 20 seconds: Bumper Frenzy, Golden Night (every score x3) or Moon Gravity. A saved ball or an extra ball replaying the same ball number does not get a second one. Not in multiball or Last Stand.
+- Double Score: all points are doubled for 15 seconds. Three ways to start it: a Team Relay, an Encore, or the skill shot. A new one while it runs resets the time to 15 seconds, never shorter. It survives a lost ball.
 - Match: when the game ends, the two-digit match spins. If its tens digit equals the tens digit of your score, you win the match.
 - Catch the mystery star when it appears. There are 16 surprises to find, including a secret run down the Rooftop Run lane the wrong way and the super skill shot.
 
