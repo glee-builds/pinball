@@ -912,9 +912,37 @@ function makeSim() {
   // ---- the Sentry (ROUND 7). STUBS: the bodies are filled in by the Sentry task ----
   function sentryHit(c) {
     // a counted hit on the standing Sentry (called from hitCircle, kind 'sentry')
+    hit(AW.sentry, 'sentry');
+    dmg(1, c.x, c.y);
+    if (st.jackX === 1) {
+      st.jackX = 2;
+      emit('sentry', 1, c.x, c.y);
+    } else emit('sentry', 0, c.x, c.y);
+    c.on = false;
+    c.t = sentryDef.rest;
+    lairShot(c.x, c.y);
   }
   function stepSentry(dt) {
     // slide the Sentry and run its rest clock
+    var sn = lair.sentry,
+      k,
+      b,
+      dx,
+      dy,
+      lim = sn.r + R + 4;
+    sn.x = (sn.x0 + sn.x1) / 2 + ((sn.x1 - sn.x0) / 2) * Math.sin(clk * 2.2);
+    if (!sn.on) {
+      if (sn.t > 0 && upNow()) sn.t = Math.max(0, sn.t - dt);
+      if (sn.t <= 0) {
+        for (k = 0; k < balls.length; k++) {
+          b = balls[k];
+          dx = b.x - sn.x;
+          dy = b.y - sn.y;
+          if (b.lv === 1 && dx * dx + dy * dy < lim * lim) return;
+        }
+        sn.on = true;
+      }
+    }
   }
   function throneMade(b) {
     // the Throne Ramp: only the lair flippers can make it
@@ -3495,6 +3523,18 @@ function makeSim() {
     },
     guardLit: function (e) {
       flash.guard[e.v] = 1;
+    },
+    sentry: function (e) {
+      flash.sentry = 1;
+      pop(e.v ? 'x2!' : 'BONK!', e.x, e.y - 14, true, C.coral);
+      if (e.v) {
+        panel('JACKPOT DOUBLED!', 'NEXT JACKPOT ' + (sim.awards.vault[sim.st.lairLv - 1] * 2).toLocaleString(), C.coral, C.deep, -1);
+        tune([
+          [523, 0.06],
+          [784, 0.06],
+          [1046, 0.16, 1318]
+        ]);
+      } else beep(440, 0.08, 'square', 0.07, 660);
     },
     lairLevel: function (e) {
       lampSweep(BARON, -1);
@@ -7433,7 +7473,8 @@ function makeSim() {
       need = !(L.guards[0].lit && L.guards[1].lit && L.guards[2].lit),
       pu = calm ? 0 : Math.sin(now / 130),
       lv = s.lairLv,
-      jv = sim.awards.vault[lv - 1];
+      jv = sim.awards.vault[lv - 1] * s.jackX,
+      jt = 'JACKPOT ' + jv.toLocaleString() + (s.jackX === 2 ? ' x2' : '');
     ctx = mc;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(llc, 0, offY * sy * dpr);
@@ -7464,9 +7505,9 @@ function makeSim() {
     ctx.fillText('LAIR LEVEL ' + lv, 200, 232);
     ctx.font = '16px ' + FD;
     ctx.fillStyle = C.coral;
-    ctx.fillText('JACKPOT ' + jv.toLocaleString(), 201.5, 253.5);
+    ctx.fillText(jt, 201.5, 253.5);
     ctx.fillStyle = s.vaultLit ? C.yel : '#c9a6ff';
-    ctx.fillText('JACKPOT ' + jv.toLocaleString(), 200, 252);
+    ctx.fillText(jt, 200, 252);
     if (s.vaultLit) {
       ctx.font = '700 12px ' + FB;
       ctx.fillStyle = C.yel;
@@ -7501,6 +7542,38 @@ function makeSim() {
 
   function drawSentry(now) {
     // upper table: the Sentry sliding across the mouth of the Throne Ramp, and its slot
+    var sn = sim.lair.sentry,
+      f = flash.sentry,
+      up = sn.on;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 12;
+    line(sn.x0, sn.y, sn.x1, sn.y);
+    ctx.strokeStyle = '#1a0a3a';
+    ctx.lineWidth = 8;
+    line(sn.x0, sn.y, sn.x1, sn.y);
+    if (!up) {
+      ctx.globalAlpha = 0.6;
+      disc(sn.x, sn.y, sn.r - 2, INK);
+      disc(sn.x, sn.y, sn.r - 4, '#5a3a4a');
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      return;
+    }
+    shad(sn.x + 2, sn.y + 4, sn.r + 6, sn.r + 4, 0.5);
+    cyl(sn.x, sn.y, sn.r, 7, '#a8402f', f > 0.05 ? C.cream : C.coral);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(sn.x, sn.y - 7, sn.r, 0, 6.2832);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 10px ' + FB;
+    ctx.fillStyle = INK;
+    ctx.fillText('x2', sn.x, sn.y - 7);
+    ctx.restore();
   }
 
   function drawRaid(now) {
