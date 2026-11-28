@@ -393,7 +393,7 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
    exports  updraftDef {u:260}  Kite's Updraft: slowest speed a main-ramp climb is allowed to fall to once Kite is recruited
             passDef    {save:15}  Safe Passage: seconds of ball saver handed out when the ball comes home from a vault jackpot
    ball     ud  true once the Updraft has caught this ramp climb (so 'updraft' fires once per climb); cleared when the ball enters a ramp
-   st       passage  true from a vault JACKPOT until the ball finishes the exit wire ride; reset by newGame
+   st       passage  true from a vault JACKPOT until the ball finishes the exit wire ride; reset by newGame (and by stepDrain if no ball is left)
    rules    Kite's Updraft: while st.heroes[0], a ball climbing a MAIN ramp (not the Throne Ramp) before the crest never falls below updraftDef.u, so a weak
             shot is carried over the crest instead of rolling back. The shot that recruits Kite still has to be made the hard way.
             Safe Passage: a vault jackpot sets st.passage. When that ball lands back on the main table at the end of lair.exitPath: st.save becomes at least
