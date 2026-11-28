@@ -1865,12 +1865,45 @@ function makeSim() {
   // ---- captive ball and the vault hurry-up (ROUND 7). STUBS: the bodies are filled in by the captive ball task ----
   function captiveHit(c) {
     // a counted hit on the captive ball (called from hitCircle, kind 'captive')
+    hit(AW.captive, 'captive');
+    dmg(1, c.x, c.y);
+    if (st.hurry) {
+      emit('captive', 0, c.x, c.y);
+      return;
+    }
+    st.capHits++;
+    emit('captive', st.capHits, c.x, c.y);
+    if (st.capHits >= captive.need) {
+      st.capHits = 0;
+      st.hurry = { v: AW.hurryMax, t: hurryDef.t };
+      emit('hurryStart');
+      setLairOpen();
+    }
   }
   function hurryCollect(x, y) {
     // called on every vault capture, before the vault pays
+    if (!st.hurry) return;
+    var v = st.hurry.v;
+    pts(v);
+    st.hurries++;
+    emit('hurry', v, x, y);
+    st.hurry = null;
   }
   function stepHurry(dt) {
     // the hurry-up clock and its falling value
+    if (!st.hurry) return;
+    var k,
+      out = false;
+    for (k = 0; k < balls.length; k++) if (balls[k].x <= 360 || balls[k].lv === 1 || balls[k].lr > 0) out = true;
+    if (!out) return;
+    st.hurry.t -= dt;
+    if (st.hurry.t <= 0) {
+      emit('hurryEnd');
+      st.hurry = null;
+      return;
+    }
+    var v = Math.floor((AW.hurryMin + ((AW.hurryMax - AW.hurryMin) * st.hurry.t) / hurryDef.t) / 100) * 100;
+    st.hurry.v = Math.max(AW.hurryMin, v);
   }
   function stepEffectTimers(dt) {
     if (st.comboT > 0) {
@@ -3296,6 +3329,39 @@ function makeSim() {
         [784, 0.07],
         [1046, 0.25]
       ]);
+    },
+    captive: function (e) {
+      flash.captive = 1;
+      if (e.v) {
+        pop(e.v >= sim.captive.need ? 'HURRY-UP!' : sim.captive.need - e.v + ' TO GO', e.x, e.y - 20);
+        beep(700 + e.v * 120, 0.08, 'square', 0.09, 200);
+      } else {
+        pop('TING', e.x, e.y - 20);
+        beep(330, 0.07, 'triangle', 0.06, -60);
+      }
+    },
+    hurryStart: function (e) {
+      panel('VAULT HURRY-UP!', 'TAKE A RAMP UP TO THE VAULT: ' + sim.awards.hurryMax.toLocaleString(), C.yel, C.deep, -1);
+      tune([
+        [660, 0.08],
+        [880, 0.08],
+        [660, 0.08],
+        [1046, 0.2]
+      ]);
+    },
+    hurry: function (e) {
+      flash.hurry = 1;
+      panel('HURRY-UP!', e.v.toLocaleString() + ' COLLECTED', C.yel, C.deep, -1);
+      tune([
+        [784, 0.08],
+        [988, 0.08],
+        [1175, 0.08],
+        [1568, 0.3]
+      ]);
+    },
+    hurryEnd: function (e) {
+      beep(200, 0.25, 'sawtooth', 0.07, -80);
+      panel('HURRY-UP OVER', '', C.cream, C.coral, -1);
     },
     hideout: function (e) {
       pop('KA-CHUNK!', 150, 326);
@@ -5787,7 +5853,10 @@ function makeSim() {
   }
   function hintInfo() {
     var s = sim.st;
-    if (s.wizLit) {
+    if (s.hurry) {
+      HT = 'HURRY-UP: VAULT PAYS ' + s.hurry.v.toLocaleString();
+      HK = 3;
+    } else if (s.wizLit) {
       HT = 'HIDEOUT STARTS LAST STAND';
       HK = 2;
     } else if (s.mq.length) {
@@ -7497,6 +7566,35 @@ function makeSim() {
   // ---- ROUND 7 drawing. STUBS: each body is filled in by its own task. All four draw with the current ctx in table coordinates ----
   function drawCaptive(now) {
     // main table: the captive ball behind the drop bank, its three hit pips, and the hurry-up value while one runs
+    var c = sim.captive,
+      s = sim.st,
+      f = calm ? 0 : flash.captive,
+      hu = s.hurry,
+      k,
+      ox = f * 2 * Math.sin(now / 20),
+      pu = calm ? 1 : 0.5 + 0.5 * Math.sin(now / 150);
+    shad(c.x + 2, c.y + 4, c.r + 7, c.r + 5, 0.5);
+    cyl(c.x, c.y, c.r + 4, 3, INK, '#3a2a55'); // the cradle: a short inked pocket with a dark lip
+    disc(c.x, c.y - 3, c.r + 1.5, f > 0.3 || hu ? C.yel : '#1a1230');
+    drawBallAt({ x: c.x + ox, y: c.y - f * 2, h: 0 });
+    for (k = 0; k < c.need; k++) {
+      // hit pips under the ball: filled = counted, with a number for the count
+      disc(c.x + (k - 1) * 14, c.y + 22, 4.5, INK);
+      disc(c.x + (k - 1) * 14, c.y + 22, 3, hu || k < s.capHits ? C.yel : 'rgba(255,255,255,.22)');
+    }
+    if (hu && !s.over) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 9px ' + FB;
+      ctx.fillStyle = C.coral;
+      ctx.fillText('HURRY-UP', 269, 403);
+      ctx.font = '13px ' + FD;
+      ctx.fillStyle = C.yel;
+      ctx.globalAlpha = 0.8 + 0.2 * pu;
+      ctx.fillText(hu.v.toLocaleString(), 269, 416);
+      ctx.restore();
+    }
   }
 
   function drawSentry(now) {
@@ -7509,6 +7607,44 @@ function makeSim() {
 
   function drawHurryUp(now) {
     // upper table: the hurry-up value counting down by the vault (drawn by the captive ball task)
+    var s = sim.st,
+      v = sim.lair.vault,
+      hu = s.hurry,
+      f = flash.hurry,
+      fr;
+    if (f > 0.02 && !hu) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, f);
+      ctx.strokeStyle = C.yel;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.r + 6 + (1 - f) * 22, 0, 6.2832);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (!hu) return;
+    fr = Math.max(0, hu.t / sim.hurryDef.t);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(v.x, v.y, v.r + 5, -1.5708, 4.7124);
+    ctx.stroke();
+    ctx.strokeStyle = fr > 0.25 ? C.yel : C.coral;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(v.x, v.y, v.r + 5, -1.5708, -1.5708 + 6.2832 * fr);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 9px ' + FB;
+    ctx.fillStyle = C.coral;
+    ctx.fillText('HURRY-UP', v.x, v.y - v.r - 24);
+    ctx.font = '15px ' + FD;
+    ctx.fillStyle = C.yel;
+    ctx.fillText(hu.v.toLocaleString(), v.x, v.y - v.r - 12);
+    ctx.restore();
   }
 
   function drawBeacon(now) {
