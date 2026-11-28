@@ -1,7 +1,7 @@
 'use strict';
 /*
  * Tonight's Headline: the first launch of each ball number starts one random mood
- * (Bumper Frenzy, Golden Night or Moon Gravity) for headDef.t seconds.
+ * (Bumper Frenzy, Fireball Night or Moon Gravity) for headDef.t seconds.
  *
  *   node --test test/headline.test.js
  */
@@ -43,12 +43,12 @@ function put(b, x, y, vx, vy, lv) {
 function evs(log, t) { return log.filter(function (e) { return e.t === t; }); }
 function inLane(sim) { put(sim.balls[0], 380, 700, 0, 0); }
 function rig(sim, r) { vm.runInContext('Math.random = function () { return ' + r + '; }', sim.__ctx); }
-const VARS = ['frenzy', 'gold', 'lowG'];
+const VARS = ['frenzy', 'fire', 'lowG'];
 
 test('headDef is 20 seconds and three kinds', function () {
   const sim = loadSim();
   assert.strictEqual(sim.headDef.t, 20);
-  assert.deepStrictEqual(Array.from(sim.headDef.kinds), ['frenzy', 'gold', 'moon']);
+  assert.deepStrictEqual(Array.from(sim.headDef.kinds), ['frenzy', 'fire', 'moon']);
 });
 
 test('the first launch of a ball gives one headline and starts the matching effect', function () {
@@ -63,6 +63,17 @@ test('the first launch of a ball gives one headline and starts the matching effe
       else assert.strictEqual(sim.st[v], 0, v + ' stays off');
     });
   });
+});
+
+test('Fireball Night makes the ball a Fireball for headDef.t with no Ember and no score multiplier', function () {
+  const sim = loadSim();
+  assert.ok(!sim.st.heroes[1]);
+  rig(sim, 0.4);
+  assert.strictEqual(sim.launch(0.5), true);
+  assert.strictEqual(sim.st.headline.k, 1);
+  assert.strictEqual(sim.st.fire, sim.headDef.t);
+  assert.strictEqual(evs(sim.events, 'fireStart').length, 1);
+  assert.strictEqual(sim.st.gold, 0);
 });
 
 test('launch emits exactly one headline event, kind in range', function () {

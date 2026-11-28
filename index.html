@@ -412,16 +412,16 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
             showerStart        Comet Shower began (st.shower set, st.comet back to 0)
             showerEnd          Comet Shower ran out
    ROUND 10 (Tonight's Headline, more ways to 2x, ball powers: variety, nothing to lose). Three workers, one part each.
-   exports  headDef  {t:20, kinds:['frenzy','gold','moon']}  Tonight's Headline: seconds a headline lasts, and the three moods (the existing mystery effects)
+   exports  headDef  {t:20, kinds:['frenzy','fire','moon']}  Tonight's Headline: seconds a headline lasts, and the three moods (Bumper Frenzy, Fireball Night, Moon Gravity)
             dblDef   {t:15}  seconds one Double Score award lasts
             powerDef {fire:12}  seconds the ball stays a Fireball
-   st       headline  null or {k, t}: k = index into headDef.kinds, t seconds left (display only; the effect itself is st.frenzy / st.gold / st.lowG)
+   st       headline  null or {k, t}: k = index into headDef.kinds, t seconds left (display only; the effect itself is st.frenzy / st.fire / st.lowG)
             headBall  ball number that already got its headline (one per ball number; a saved or extra ball does not get a second one)
             dbl       seconds of Double Score left (0 = off). All points are x2 while it runs (on top of every other multiplier). A main-table clock
             fire      seconds of Fireball left (0 = off). A main-table clock
             bubble    true while the ball carries a Bubble
    rules    Tonight's Headline (worker A): the first launch of each ball number picks one kind at random and starts that effect for headDef.t seconds:
-            'frenzy' st.frenzy, 'gold' st.gold, 'moon' st.lowG (each set to at least headDef.t).
+            'frenzy' st.frenzy, 'fire' st.fire (Fireball Night, with fireStart if it was off; Ember is not needed), 'moon' st.lowG (each set to at least headDef.t).
             Double Score (worker A): each of these sets st.dbl to at least dblDef.t: a Team Relay, an Encore, the skill shot (top-lamp skill). Multiball's own
             x2 is unchanged and stacks.
             Fireball (worker B): once Ember is recruited, every Hideout kick-out makes the ball a Fireball for powerDef.fire seconds. While st.fire > 0 a hit on
@@ -566,7 +566,7 @@ function makeSim() {
     updraftDef = { u: 260 },
     passDef = { save: 15 },
     cometDef = { word: 'COMET', t: 20 },
-    headDef = { t: 20, kinds: ['frenzy', 'gold', 'moon'] },
+    headDef = { t: 20, kinds: ['frenzy', 'fire', 'moon'] },
     dblDef = { t: 15 },
     powerDef = { fire: 12 };
   var videoDef = { lanes: 3, t: 12, maxHits: 3, spins: 14 },
@@ -1618,7 +1618,10 @@ function makeSim() {
       var hk = (Math.random() * headDef.kinds.length) | 0,
         hn = headDef.kinds[hk];
       if (hn === 'frenzy') st.frenzy = Math.max(st.frenzy, headDef.t);
-      else if (hn === 'gold') st.gold = Math.max(st.gold, headDef.t);
+      else if (hn === 'fire') {
+        if (!(st.fire > 0)) emit('fireStart');
+        st.fire = Math.max(st.fire, headDef.t);
+      }
       else st.lowG = Math.max(st.lowG, headDef.t);
       st.headline = { k: hk, t: headDef.t };
       emit('headline', hk);
@@ -3898,7 +3901,7 @@ function makeSim() {
     headline: function (e) {
       panel(
         "TONIGHT'S HEADLINE",
-        ['BUMPER FRENZY!', 'GOLDEN NIGHT: ALL SCORES X3', 'MOON GRAVITY!'][e.v],
+        ['BUMPER FRENZY!', 'FIREBALL NIGHT!', 'MOON GRAVITY!'][e.v],
         C.cream,
         C.deep,
         -1
@@ -7884,7 +7887,7 @@ function makeSim() {
   function drawDouble(now) {
     // a 2X tag while Double Score runs, and the headline tag while Tonight's Headline runs (left of the flippers, clear of BALL SAVER ON)
     var s = sim.st,
-      names = ['BUMPER FRENZY', 'GOLDEN NIGHT', 'MOON GRAVITY'],
+      names = ['BUMPER FRENZY', 'FIREBALL NIGHT', 'MOON GRAVITY'],
       tx;
     if (!(s.dbl > 0) && !s.headline) return;
     ctx.save();
