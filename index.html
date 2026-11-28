@@ -344,7 +344,43 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
             videoEnd n               video over, v = dodges (+1000 each, +5000 more with no hits: st.videoPerfect), st.video null, videoLit false
             chain n x y              chain length n >= 2 (x,y = the shot)
             combo2 name x y          named combo, v = 'encore' | 'hustle' | 'rally' (x,y = the crest)
-            surprise 'superskill'    super skill shot banner */
+            surprise 'superskill'    super skill shot banner
+   ROUND 7 (four additions: captive ball + vault hurry-up, spinner relights the kickback, the Sentry, Lair Raid). The main-table ones feed the lair.
+   awards   captive 250 per counted hit; hurryMax 25000 / hurryMin 5000 the hurry-up value range; sentry 500; raid 1000 the Lair Raid step
+   exports  captive   {x:200,y:410,r:9,need:3}  "captive ball": a fixed ball behind the drop bank (between the bank and the bottom bumper). Solid for every main-table ball.
+                      Only a hit FROM BELOW (ball centre below it, i.e. up through a dropped target) harder than 90 counts.
+            hurryDef  {t:30}  seconds the vault hurry-up runs
+            kickDef   {spins:16}  scoring spinner half turns that relight a spent kickback
+            lair.sentry {x,y:384,r:10,x0:30,x1:62,on,t}  "the Sentry": a round target sliding left-right across the mouth of the Throne Ramp (entrance x 16..76, y 340).
+                      x moves between x0 and x1 all game. on true = standing and solid (lv 1 balls only); after a hit it ducks (on false, no collision) for t seconds
+            sentryDef {rest:5}  seconds the Sentry stays down after a hit (counts only while a ball is upstairs)
+            raidDef   {every:3,t:20,cap:8}  Lair Raid: starts on every 3rd lair visit, lasts 20 s, bonus step stops growing at 8
+   st       capHits  0..2 counted captive hits toward the hurry-up (persist across balls; back to 0 when the 3rd starts it)
+            hurry    null or {v,t}  vault hurry-up running: t seconds left, v its value now = hurryMin + (hurryMax-hurryMin) * t/hurryDef.t, rounded down to 100
+            hurries  hurry-ups collected this game
+            kickSp   spinner half turns counted toward relighting the kickback (only counts while st.kick is false; 0 when it fires or relights)
+            jackX    1 or 2: multiplier on the NEXT vault jackpot (the Sentry sets 2; the jackpot puts it back to 1). Persists across visits and balls
+            raid     null or {t,n,total}  Lair Raid running: t seconds left, n shots made (capped at raidDef.cap), total = base points it has paid
+            raids    Lair Raids finished this game
+   rules    Captive ball: each counted hit scores awards.captive and 1 showdown damage. With no hurry-up running the hit counts (capHits + 1); the 3rd starts the
+            vault hurry-up and lights the lair. While a hurry-up runs, hits still score but do not count.
+            Vault hurry-up: the value falls from hurryMax to hurryMin over hurryDef.t seconds. The clock runs while any ball is out of the shooter lane, on either
+            table and on the wires (it does NOT stand still upstairs), and stops in video mode like everything else. ANY vault capture (jackpot or unlit) collects it
+            on top of what the vault pays. It survives a drained ball; at 0 it is lost.
+            Kickback: armed at each ball start. A drop bank NO LONGER re-arms it: once spent, kickDef.spins scoring spinner half turns relight it.
+            Sentry: a hit harder than 90 while it stands scores awards.sentry, 1 showdown damage, sets jackX to 2 and ducks it for sentryDef.rest seconds.
+            Lair Raid: when a ball lands in the lair on a visit number divisible by raidDef.every, all three guards light (so the vault is lit) and for raidDef.t
+            seconds (lair time) every lair shot (guard hit, Throne Ramp, any vault capture, Sentry hit) also pays awards.raid x n, n = raid shots so far, capped at
+            raidDef.cap. A vault jackpot during a raid relights the guards at once, so the vault stays lit. The raid ends at 0 or when the ball leaves the lair.
+   events   captive n x y      counted captive hit; v = capHits after it (1, 2, then 3 together with hurryStart), or 0 for a hit while a hurry-up runs
+            hurryStart         vault hurry-up began (st.hurry set); followed by lairOpen if the lair was not already lit
+            hurry v x y        hurry-up collected at the vault, v = points (before multipliers)
+            hurryEnd           hurry-up ran out
+            kickLit            the spinner relit the kickback
+            sentry v x y       Sentry hit; v 1 = the next jackpot is now doubled, 0 = it already was
+            raidStart          Lair Raid began
+            raidShot n x y     a raid shot, v = n (it paid awards.raid x n)
+            raidEnd v          Lair Raid over, v = st.raid.total */
 function makeSim() {
   var W = 400,
     H = 720,
@@ -367,7 +403,12 @@ function makeSim() {
     beacon: 2000,
     loop: 1500,
     superJackpot: 10000,
-    mysteryBonus: 3000
+    mysteryBonus: 3000,
+    captive: 250,
+    hurryMax: 25000,
+    hurryMin: 5000,
+    sentry: 500,
+    raid: 1000
   };
   var segs = [];
   function add(x1, y1, x2, y2, o) {
@@ -453,6 +494,11 @@ function makeSim() {
     r: 20,
     t: 0
   };
+  var captive = { x: 200, y: 410, r: 9, need: 3 },
+    hurryDef = { t: 30 },
+    kickDef = { spins: 16 },
+    sentryDef = { rest: 5 },
+    raidDef = { every: 3, t: 20, cap: 8 };
   var videoDef = { lanes: 3, t: 12, maxHits: 3, spins: 14 },
     spins = 0,
     vSp = 0,
@@ -556,7 +602,14 @@ function makeSim() {
     lairLv: 1,
     thrones: 0,
     loops: 0,
-    lairT: 0
+    lairT: 0,
+    capHits: 0,
+    hurry: null,
+    hurries: 0,
+    kickSp: 0,
+    jackX: 1,
+    raid: null,
+    raids: 0
   };
   var mBanner = false;
   var missionDefs = [
@@ -673,6 +726,7 @@ function makeSim() {
       { i: 2, x: 265, y: 330, r: 13, lit: false }
     ],
     vault: { x: 200, y: 118, r: 22, t: 0, hold: 1.0, shot: 1.5 },
+    sentry: { x: 46, y: 384, r: 10, x0: 30, x1: 62, on: true, t: 0 },
     entry: { x: 330, y: 105 },
     ramp: {
       i: 2,
@@ -853,6 +907,14 @@ function makeSim() {
     emit('guard', c.i, ball.x, ball.y);
     dmg(1, c.x, c.y);
     chkVault();
+    lairShot(c.x, c.y);
+  }
+  // ---- the Sentry (ROUND 7). STUBS: the bodies are filled in by the Sentry task ----
+  function sentryHit(c) {
+    // a counted hit on the standing Sentry (called from hitCircle, kind 'sentry')
+  }
+  function stepSentry(dt) {
+    // slide the Sentry and run its rest clock
   }
   function throneMade(b) {
     // the Throne Ramp: only the lair flippers can make it
@@ -871,6 +933,20 @@ function makeSim() {
         break;
       }
     chkVault();
+    lairShot(x, y);
+  }
+  // ---- Lair Raid (ROUND 7). STUBS: the bodies are filled in by the Lair Raid task ----
+  function raidStart() {
+    // called when a ball lands in the lair on every raidDef.every-th visit
+  }
+  function raidEnd() {
+    // the raid clock ran out, or the ball left the lair
+  }
+  function lairShot(x, y) {
+    // every scored lair shot comes through here (guard hit, Throne Ramp, vault capture, Sentry hit)
+  }
+  function stepRaid(dt) {
+    // the raid clock
   }
   function lairBall(dtc, py) {
     // collisions and rules for the ball (lv 1) after integration
@@ -880,6 +956,7 @@ function makeSim() {
       rm = lair.ramp;
     for (k = 0; k < lair.segs.length; k++) hitSeg(lair.segs[k]);
     for (k = 0; k < 3; k++) hitCircle(lair.guards[k], 'guard', k);
+    if (lair.sentry.on) hitCircle(lair.sentry, 'sentry', 0);
     hitFlipper(lair.flippers[0]);
     hitFlipper(lair.flippers[1]);
     sp = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
@@ -907,8 +984,10 @@ function makeSim() {
         ball.vx = ball.vy = 0;
         ball.still = 0;
         ball.hold = v.t = v.hold;
+        hurryCollect(ball.x, ball.y);
         if (st.vaultLit) {
-          pts(AW.vault[st.lairLv - 1]);
+          pts(AW.vault[st.lairLv - 1] * st.jackX); // the Sentry doubles one jackpot
+          st.jackX = 1;
           emit('vault', 1, ball.x, ball.y);
           st.vaults++;
           dmg(4, ball.x, ball.y);
@@ -927,6 +1006,7 @@ function makeSim() {
           hit(500, 'vault');
           emit('vault', 0, ball.x, ball.y);
         }
+        lairShot(ball.x, ball.y);
         return;
       }
     }
@@ -1207,6 +1287,15 @@ function makeSim() {
     st.thrones = 0;
     st.loops = 0;
     st.lairT = 0;
+    st.capHits = 0;
+    st.hurry = null;
+    st.hurries = 0;
+    st.kickSp = 0;
+    st.jackX = 1;
+    st.raid = null;
+    st.raids = 0;
+    lair.sentry.on = true;
+    lair.sentry.t = 0;
     lairSaved = false;
     lairCrests = 0;
     beacon.on = true;
@@ -1611,6 +1700,10 @@ function makeSim() {
         }
       } else if (kind === 'guard') {
         if (-vn > 90) guardHit(c);
+      } else if (kind === 'sentry') {
+        if (-vn > 90) sentryHit(c);
+      } else if (kind === 'captive') {
+        if (-vn > 90 && ny > 0.3) captiveHit(c); // only a hit from below counts
       } else if (-vn > 90) {
         hit(250, 'target');
         c.lit = true;
@@ -1769,6 +1862,16 @@ function makeSim() {
       }
     }
   }
+  // ---- captive ball and the vault hurry-up (ROUND 7). STUBS: the bodies are filled in by the captive ball task ----
+  function captiveHit(c) {
+    // a counted hit on the captive ball (called from hitCircle, kind 'captive')
+  }
+  function hurryCollect(x, y) {
+    // called on every vault capture, before the vault pays
+  }
+  function stepHurry(dt) {
+    // the hurry-up clock and its falling value
+  }
   function stepEffectTimers(dt) {
     if (st.comboT > 0) {
       st.comboT -= dt;
@@ -1895,6 +1998,7 @@ function makeSim() {
     for (k = 0; k < segs.length; k++) hitSeg(segs[k]);
     for (k = 0; k < bumpers.length; k++) hitCircle(bumpers[k], 'bumper', k);
     if (ball.x < 360) for (k = 0; k < targets.length; k++) hitCircle(targets[k], 'target', k);
+    hitCircle(captive, 'captive', 0);
     hitFlipper(flippers[0]);
     hitFlipper(flippers[1]);
   }
@@ -2267,6 +2371,9 @@ function makeSim() {
     stepLaneTimers(dt);
     stepSpinner(dt);
     stepDropBank(dt);
+    stepHurry(dt);
+    stepSentry(dt);
+    stepRaid(dt);
     stepEffectTimers(dt);
     stepPlayTimers(dt);
     stepLaunches();
@@ -2329,6 +2436,11 @@ function makeSim() {
     shield: shield,
     magnet: magnet,
     videoDef: videoDef,
+    captive: captive,
+    hurryDef: hurryDef,
+    kickDef: kickDef,
+    sentryDef: sentryDef,
+    raidDef: raidDef,
     flippers: flippers,
     balls: balls,
     st: st,
@@ -2391,7 +2503,12 @@ function makeSim() {
     mag: 0,
     shUp: 0,
     shHit: 0,
-    lairIn: 0
+    lairIn: 0,
+    captive: 0,
+    hurry: 0,
+    kickLit: 0,
+    sentry: 0,
+    raid: 0
   };
   var bossHp = 12,
     bossShown = 12,
@@ -2994,6 +3111,7 @@ function makeSim() {
     flash.guard = [0, 0, 0];
     flash.vault = flash.mag = flash.shat = flash.shHit = flash.shUp = flash.lairIn = 0;
     flash.crest = [0, 0];
+    flash.captive = flash.hurry = flash.kickLit = flash.sentry = flash.raid = 0;
     shV = 0;
     el('card').hidden = true;
     el('sum').hidden = true;
@@ -7358,7 +7476,10 @@ function makeSim() {
     }
     ctx.restore();
     arrow(cx, rm.ey + 17, need ? 1 + 0.16 * pu : 1, need ? C.brass : C.mint, need ? 0.85 + 0.15 * pu : 0.4); // the Throne Ramp lights a guard while any is still dark
+    drawRaid(now);
     drawVault(now);
+    drawSentry(now);
+    drawHurryUp(now);
     if (!s.over)
       for (k = 0; k < sim.balls.length; k++) {
         b = sim.balls[k];
@@ -7373,6 +7494,23 @@ function makeSim() {
       }
     drawPops(1);
   }
+  // ---- ROUND 7 drawing. STUBS: each body is filled in by its own task. All four draw with the current ctx in table coordinates ----
+  function drawCaptive(now) {
+    // main table: the captive ball behind the drop bank, its three hit pips, and the hurry-up value while one runs
+  }
+
+  function drawSentry(now) {
+    // upper table: the Sentry sliding across the mouth of the Throne Ramp, and its slot
+  }
+
+  function drawRaid(now) {
+    // upper table: the Lair Raid tint, clock and next-shot value (drawn under the vault and the guards)
+  }
+
+  function drawHurryUp(now) {
+    // upper table: the hurry-up value counting down by the vault (drawn by the captive ball task)
+  }
+
   function drawBeacon(now) {
     // Signal Beacon sweeping inside the top arc, and the Top Loop lane sign
     var b = sim.beacon,
@@ -7772,6 +7910,7 @@ function makeSim() {
     drawLanes(now);
     drawHideout(now);
     drawBeacon(now);
+    drawCaptive(now);
     for (k = 0; k < 3; k++) {
       // top lamps
       b = sim.rolls[k];
@@ -8155,6 +8294,11 @@ function makeSim() {
     flash.shHit = Math.max(0, flash.shHit - dt * 5);
     flash.shUp = Math.max(0, flash.shUp - dt * 2);
     flash.lairIn = Math.max(0, flash.lairIn - dt * 1.5);
+    flash.captive = Math.max(0, flash.captive - dt * 3);
+    flash.hurry = Math.max(0, flash.hurry - dt * 1.5);
+    flash.kickLit = Math.max(0, flash.kickLit - dt * 1.5);
+    flash.sentry = Math.max(0, flash.sentry - dt * 3);
+    flash.raid = Math.max(0, flash.raid - dt * 2);
     for (k = 0; k < 3; k++) flash.guard[k] = Math.max(0, flash.guard[k] - d);
     for (k = 0; k < 2; k++) flash.crest[k] = Math.max(0, flash.crest[k] - dt * 1.8);
     shV += ((sim.shield.up ? 1 : 0) - shV) * Math.min(1, dt * (sim.shield.up ? 7 : 4));
