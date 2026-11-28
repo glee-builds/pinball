@@ -64,7 +64,7 @@ test('a ball coming down the channel from above passes through the shield', () =
 });
 
 test('balls sent up into the shield from below hit it and never enter the ramp', () => {
-  for (const x of [302, 315, 327, 340, 352]) {
+  for (const x of [268, 285, 302, 315, 327, 340, 352]) {
     const g = shieldUp();
     put(g.ball, x, 400, 0, -600);
     let rp = false;
