@@ -2747,7 +2747,9 @@ function makeSim() {
     hurry: 0,
     kickLit: 0,
     sentry: 0,
-    raid: 0
+    raid: 0,
+    comet: 0,
+    cometN: 0
   };
   var bossHp = 12,
     bossShown = 12,
@@ -3376,7 +3378,7 @@ function makeSim() {
     flash.guard = [0, 0, 0];
     flash.vault = flash.mag = flash.shat = flash.shHit = flash.shUp = flash.lairIn = 0;
     flash.crest = [0, 0];
-    flash.captive = flash.hurry = flash.kickLit = flash.sentry = flash.raid = 0;
+    flash.captive = flash.hurry = flash.kickLit = flash.sentry = flash.raid = flash.comet = flash.cometN = 0;
     shV = 0;
     el('card').hidden = true;
     el('sum').hidden = true;
@@ -3797,13 +3799,24 @@ function makeSim() {
       ]);
     },
     cometLetter: function (e) {
-      // ROUND 9 STUB: the display worker fills this in
+      flash.comet = 1;
+      flash.cometN = e.v;
+      pop(sim.cometDef.word.charAt(e.v - 1) + '!', e.x, e.y, true, C.yel);
+      beep(440 + e.v * 110, 0.12, 'triangle', 0.08, 700 + e.v * 130);
     },
     showerStart: function (e) {
-      // ROUND 9 STUB: the display worker fills this in
+      flash.comet = 1;
+      panel('COMET SHOWER!', 'BUMPERS AND TARGETS PAY DOUBLE', C.yel, C.deep, -1);
+      tune([
+        [523, 0.07],
+        [659, 0.07],
+        [784, 0.07],
+        [1046, 0.07],
+        [1318, 0.2]
+      ]);
     },
     showerEnd: function (e) {
-      // ROUND 9 STUB: the display worker fills this in
+      beep(392, 0.2, 'sine', 0.06, 262);
     },
     lairSave: function (e) {
       pop('NOT YET!', e.x, e.y, true, C.coral);
@@ -7683,7 +7696,60 @@ function makeSim() {
     return b.h * ZR + 5;
   }
   function drawComet(now) {
-    // ROUND 9 STUB, worker C: the five COMET letter lamps on the main table, and the Comet Shower look
+    var s = sim.st,
+      word = sim.cometDef.word,
+      n = s.comet,
+      sh = s.shower > 0,
+      pu = sh ? (calm ? 1 : 0.5 + 0.5 * Math.sin(now / 130)) : 0,
+      k,
+      x,
+      y,
+      lit,
+      fl,
+      tag;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (k = 0; k < word.length; k++) {
+      x = 200 + (k - 2) * 25;
+      y = 552 + (k - 2) * (k - 2) * 3;
+      lit = sh || k < n;
+      fl = !sh && k + 1 === flash.cometN ? flash.comet : 0;
+      shad(x + 1, y + 2, 13, 10, 0.35);
+      disc(x, y, 11.5, INK);
+      disc(x, y, 9.5, lit ? C.yel : C.deep);
+      if (lit) {
+        ctx.globalAlpha = sh ? 0.45 + 0.55 * pu : 1;
+        disc(x, y, 9.5, C.yel);
+        ctx.globalAlpha = 1;
+      }
+      if (fl > 0.02) {
+        ctx.globalAlpha = calm ? 0.6 : fl;
+        ctx.strokeStyle = C.cream;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, 12 + (calm ? 0 : (1 - fl) * 8), 0, 6.2832);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      ctx.font = '700 13px ' + FD;
+      ctx.fillStyle = lit ? INK : C.cream;
+      ctx.globalAlpha = lit ? 1 : 0.3;
+      ctx.fillText(word.charAt(k), x, y + 1);
+      ctx.globalAlpha = 1;
+    }
+    if (sh) {
+      tag = 'COMET SHOWER ' + Math.ceil(s.shower);
+      ctx.font = '700 12px ' + FB;
+      ctx.textBaseline = 'alphabetic';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = INK;
+      ctx.strokeText(tag, 200, 530);
+      ctx.fillStyle = C.yel;
+      ctx.fillText(tag, 200, 530);
+    }
+    ctx.restore();
   }
   function drawDouble(now) {
     // ROUND 10 STUB, worker A: a 2X tag with its seconds left while st.dbl > 0, and the headline tag while st.headline
@@ -8640,6 +8706,7 @@ function makeSim() {
         ctx.restore();
       }
     }
+    drawComet(now);
     if (!s.over)
       for (k = 0; k < sim.balls.length; k++) {
         // every ball's shadow stays on its own surface (felt, or the lair deck)
@@ -8784,7 +8851,6 @@ function makeSim() {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    drawComet(now);
     drawDouble(now);
     drawPowers(now);
     drawPops(0);
@@ -8852,6 +8918,7 @@ function makeSim() {
     flash.kickLit = Math.max(0, flash.kickLit - dt * 1.5);
     flash.sentry = Math.max(0, flash.sentry - dt * 3);
     flash.raid = Math.max(0, flash.raid - dt * 2);
+    flash.comet = Math.max(0, flash.comet - dt * 1.6);
     for (k = 0; k < 3; k++) flash.guard[k] = Math.max(0, flash.guard[k] - d);
     for (k = 0; k < 2; k++) flash.crest[k] = Math.max(0, flash.crest[k] - dt * 1.8);
     shV += ((sim.shield.up ? 1 : 0) - shV) * Math.min(1, dt * (sim.shield.up ? 7 : 4));
