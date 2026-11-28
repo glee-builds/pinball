@@ -1229,10 +1229,19 @@ function makeSim() {
     }
   }
   function passageArm() {
-    // ROUND 8, Safe Passage. STUB: the Safe Passage worker fills this in. Called on a vault jackpot.
+    // ROUND 8, Safe Passage. Called on a vault jackpot (never on the unlit 500 point capture): the ball goes home protected.
+    st.passage = true;
   }
   function passageGrant(b) {
-    // ROUND 8, Safe Passage. STUB: the Safe Passage worker fills this in. Called when a ball lands on the main table off the exit wire.
+    // ROUND 8, Safe Passage. Called when a ball lands on the main table off the exit wire. One grant per jackpot, no points.
+    if (!st.passage) return;
+    st.passage = false;
+    if (st.save < passDef.save) st.save = passDef.save; // never shorten a longer saver
+    st.saveUsed = false;
+    var relit = !st.kick;
+    st.kick = true;
+    st.kickSp = 0;
+    emit('passage', relit ? 1 : 0, b.x, b.y);
   }
   function rampStep(b, dt) {
     var r = b.lv === 1 ? lair.ramp : ramps[b.rp];
@@ -2442,6 +2451,7 @@ function makeSim() {
   }
   function stepDrain() {
     if (balls.length === 0 && st.queue === 0) {
+      st.passage = false; // no ball left to bring home
       if (st.save > 0) {
         st.save = 0;
         st.saveUsed = true;
@@ -3683,6 +3693,22 @@ function makeSim() {
     lairExit: function (e) {
       pop('VWOOSH!', e.x, e.y - 30, true, C.blu);
       beep(520, 0.35, 'triangle', 0.08, 200);
+    },
+    passage: function (e) {
+      if (e.v === 1) flash.kickLit = 1;
+      panel(
+        'SAFE PASSAGE!',
+        e.v === 1 ? 'SAVER ' + sim.passDef.save + ' S + KICKBACK' : 'BALL SAVER ' + sim.passDef.save + ' SECONDS',
+        C.mint,
+        C.deep,
+        -1
+      );
+      tune([
+        [523, 0.08],
+        [659, 0.08],
+        [784, 0.08],
+        [1046, 0.22]
+      ]);
     },
     lairSave: function (e) {
       pop('NOT YET!', e.x, e.y, true, C.coral);
