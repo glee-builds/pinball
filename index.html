@@ -911,7 +911,7 @@ function makeSim() {
     chkVault();
     lairShot(c.x, c.y);
   }
-  // ---- the Sentry (ROUND 7). STUBS: the bodies are filled in by the Sentry task ----
+  // ---- the Sentry (ROUND 7) ----
   function sentryHit(c) {
     // a counted hit on the standing Sentry (called from hitCircle, kind 'sentry')
     hit(AW.sentry, 'sentry');
@@ -965,7 +965,7 @@ function makeSim() {
     chkVault();
     lairShot(x, y);
   }
-  // ---- Lair Raid (ROUND 7). STUBS: the bodies are filled in by the Lair Raid task ----
+  // ---- Lair Raid (ROUND 7) ----
   function raidStart() {
     // called when a ball lands in the lair on every raidDef.every-th visit
     st.raid = { t: raidDef.t, n: 0, total: 0 };
@@ -1912,7 +1912,7 @@ function makeSim() {
       }
     }
   }
-  // ---- captive ball and the vault hurry-up (ROUND 7). STUBS: the bodies are filled in by the captive ball task ----
+  // ---- captive ball and the vault hurry-up (ROUND 7) ----
   function captiveHit(c) {
     // a counted hit on the captive ball (called from hitCircle, kind 'captive')
     hit(AW.captive, 'captive');
@@ -3635,8 +3635,7 @@ function makeSim() {
       );
     },
     raidStart: function (e) {
-      pq.length = 0; // the raid callout replaces the lair-entry caption fired in the same frame
-      pcur = null;
+      if (pq.length && pq[pq.length - 1].kind === 'cap') pq.pop(); // the raid callout replaces the lair-entry caption queued in the same frame
       lampSweep(C.yel, 1);
       panel('LAIR RAID!', 'EVERY SHOT IS LIT FOR ' + sim.raidDef.t + ' SECONDS', C.yel, C.deep, -1);
       tune([
@@ -7651,7 +7650,7 @@ function makeSim() {
       }
     drawPops(1);
   }
-  // ---- ROUND 7 drawing. STUBS: each body is filled in by its own task. All four draw with the current ctx in table coordinates ----
+  // ---- ROUND 7 drawing. All four draw with the current ctx in table coordinates ----
   function drawCaptive(now) {
     // main table: the captive ball behind the drop bank, its three hit pips, and the hurry-up value while one runs
     var c = sim.captive,
@@ -7756,7 +7755,7 @@ function makeSim() {
   }
 
   function drawHurryUp(now) {
-    // upper table: the hurry-up value counting down by the vault (drawn by the captive ball task)
+    // upper table: the hurry-up value counting down by the vault
     var s = sim.st,
       v = sim.lair.vault,
       hu = s.hurry,
