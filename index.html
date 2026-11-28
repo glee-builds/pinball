@@ -221,7 +221,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
    segs     flags: off:true = switched off, hitSeg ignores it (the dropped targets; draw nothing for off segs). drop:i = drop target i.
    st       lockLit  true after both side targets (not in multiball); STAYS true through the 1st lock, cleared only when the 2nd lock starts multiball (or newGame). Side targets do nothing extra while it is lit.
             locks    0..1 balls locked toward Team-Up Multiball (2nd lock starts it and resets this to 0); persists across balls, reset by newGame
-            kick     left kickback armed (true at each ball start and after a drop bank)
+            kick     left kickback armed (true at each ball start; ROUND 7: relit by the spinner, no longer by a drop bank)
             banks    drop banks completed this game
             bankT    seconds until a completed bank stands back up (0 = idle)
    events   lockLit              both side targets lit, lock is now lit
