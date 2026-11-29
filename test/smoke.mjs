@@ -118,7 +118,7 @@ async function lostLift(file) {
     page.on('pageerror', (e) => errors.push(file + ' pageerror: ' + (e.stack || e.message || e)));
     await page.route('**/' + file + '*', async (r) => {
       const html = fs.readFileSync(path.join(root, file), 'utf8')
-        .replace('PinShell.start(makeSim(), CanyonArt)', 'PinShell.start((window.__sim = makeSim()), CanyonArt)')
+        .replace(/PinShell\.start\(makeSim\(\), (\w+Art)\)/, 'PinShell.start((window.__sim = makeSim()), $1)')
         .replace('var sim = makeSim(),', 'var sim = (window.__sim = makeSim()),');
       await r.fulfill({ body: html, contentType: 'text/html' });
     });
@@ -172,14 +172,87 @@ async function lostLift(file) {
   }
 }
 
+// The home card's table picker: three links on one row, inside the card, easy to tap, the page's own one marked.
+async function picker(file) {
+  const browser = await chromium.launch();
+  try {
+    for (const width of [375, 320]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 700 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1,
+      });
+      await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
+      const page = await context.newPage();
+      page.on('pageerror', () => {}); // page errors are judged by run(); a stand-in art file may throw here
+      await page.goto(pathToFileURL(path.join(root, file)).href + '?table=comet');
+      await sleep(300);
+      const r = await page.evaluate(() => {
+        const nav = document.getElementById('pick');
+        const card = document.getElementById('card').getBoundingClientRect();
+        const links = [...nav.querySelectorAll('a[data-table]')];
+        return {
+          visible: !!nav.offsetParent,
+          ids: links.map((a) => a.dataset.table),
+          current: links.filter((a) => a.getAttribute('aria-current') === 'true').map((a) => a.dataset.table),
+          rects: links.map((a) => { const b = a.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, h: b.height }; }),
+          clipped: links.filter((a) => a.scrollWidth > a.clientWidth + 1).length,
+          card: { l: card.left, r: card.right },
+          count: nav.querySelectorAll('a').length,
+        };
+      });
+      const tag = `assertion (${file} picker at ${width}px): `;
+      const own = file === 'index.html' ? 'comet' : file.replace('.html', '');
+      if (!r.visible) errors.push(tag + 'the picker is not showing on the home card');
+      if (r.count !== 3 || r.ids.join() !== 'comet,canyon,bigtop') errors.push(tag + 'expected comet,canyon,bigtop links, got ' + r.ids.join());
+      if (r.current.join() !== own) errors.push(tag + 'aria-current should be on ' + own + ', got [' + r.current + ']');
+      if (r.rects.some((b) => b.l < r.card.l - 0.5 || b.r > r.card.r + 0.5)) errors.push(tag + 'a link sticks out of the card');
+      if (r.rects.some((b) => b.h < 44)) errors.push(tag + 'a link is shorter than 44 px');
+      if (r.rects.some((b) => Math.abs(b.t - r.rects[0].t) > 1)) errors.push(tag + 'the links are not on one row');
+      if (r.clipped) errors.push(tag + r.clipped + ' link(s) have cut-off text');
+      await context.close();
+    }
+    console.log(`${file}: picker ok at 375 and 320`);
+  } finally {
+    await browser.close();
+  }
+}
+
+// index.html opens on the table played last (the home-screen icon always opens index.html).
+async function redirect() {
+  const browser = await chromium.launch();
+  try {
+    const cases = [['bigtop', '', 'bigtop.html'], ['canyon', '', 'canyon.html'], ['bigtop', '?table=comet', 'index.html'], ['nonsense', '', 'index.html']];
+    for (const [saved, query, lands] of cases) {
+      const context = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+      await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
+      await context.addInitScript((v) => { try { localStorage.setItem('pinballTable', v); } catch (e) {} }, saved);
+      const page = await context.newPage();
+      page.on('pageerror', () => {});
+      await page.goto(pathToFileURL(path.join(root, 'index.html')).href + query);
+      await sleep(400);
+      const at = path.basename(new URL(page.url()).pathname);
+      if (at !== lands) errors.push(`assertion (redirect): saved "${saved}" opening index.html${query} landed on ${at}, expected ${lands}`);
+      await context.close();
+    }
+    console.log('redirect ok');
+  } finally {
+    await browser.close();
+  }
+}
+
 await run('index.html', { globals: ['makeSim'] });
 await lostLift('index.html');
-if (fs.existsSync(path.join(root, 'canyon.html'))) {
-  await run('canyon.html', { globals: ['CanyonArt', 'PinShell', 'makeEngine', 'makeSim'] });
-  await lostLift('canyon.html');
-} else {
-  console.log('canyon.html not found, skipping');
+for (const [file, art] of [['canyon.html', 'CanyonArt'], ['bigtop.html', 'BigTopArt']]) {
+  if (fs.existsSync(path.join(root, file))) {
+    await run(file, { globals: [art, 'PinShell', 'makeEngine', 'makeSim'] });
+    await lostLift(file);
+  } else {
+    console.log(file + ' not found, skipping');
+  }
 }
+for (const file of ['index.html', 'canyon.html', 'bigtop.html']) {
+  if (fs.existsSync(path.join(root, file))) await picker(file);
+}
+await redirect();
 
 if (errors.length) {
   console.error('SMOKE TEST FAILED:\n' + errors.join('\n'));

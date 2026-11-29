@@ -167,8 +167,10 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
 .card.cv .pick{display:flex}
 .card.cv.pn .pick{display:none}
 .pick span{flex:none;font:700 12px var(--font-body);letter-spacing:.1em;text-transform:uppercase;color:#2a1a12;opacity:.75;margin-right:0}
-.pick a{flex:1 1 0;min-width:0;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 6px;border:3px solid #2a1a12;border-radius:999px;color:#2a1a12;background:transparent;text-decoration:none;font:700 14px var(--font-body);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
+.pick a{flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 8px;border:3px solid #2a1a12;border-radius:999px;color:#2a1a12;background:transparent;text-decoration:none;font:700 14px var(--font-body);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
 .pick a[aria-current="true"]{background:var(--yel);box-shadow:2px 2px 0 #2a1a12}
+@media (max-width:420px){.pick span{display:none}.pick a{padding:0 4px}}
+@media (max-width:360px){.pick{gap:4px}.pick a{font-size:13px;letter-spacing:0;padding:0 3px;border-width:2px}}
 .pick a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
 </style>
 </head>
@@ -209,7 +211,7 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
     </ul>
     <p class="sum" id="sum" hidden></p>
     <div class="recs" id="recs" hidden></div>
-    <nav class="pick cv-only" id="pick" aria-label="Tiny Tables: choose a table"><span>Table</span><a data-table="comet" href="index.html?table=comet">Comet Alley</a><a data-table="canyon" href="canyon.html" aria-current="true">Fossil Canyon</a></nav>
+    <nav class="pick cv-only" id="pick" aria-label="Tiny Tables: choose a table"><span>Table</span><a data-table="comet" href="index.html?table=comet">Comet Alley</a><a data-table="canyon" href="canyon.html" aria-current="true">Fossil Canyon</a><a data-table="bigtop" href="bigtop.html">Big Top</a></nav>
     <button class="go" id="go" type="button">Play</button>
     <div class="links cv-only" id="links">
       <button class="lnk" id="howBtn" type="button" aria-expanded="false">How to play</button>

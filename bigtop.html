@@ -14,15 +14,15 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Bungee&display=swap" rel="stylesheet">
 <style>
 :root{
-  /* layout: one screen. slim score rail on top, the table fills everything below it. classic four-color comic look: primaries, black ink, newsprint cream. */
-  --felt:#e2b66a;
-  --felt-deep:#2a1a12;
-  --brass:#c9772e;
-  --coral:#d9482b;
-  --cream:#fbf0d6;
-  --mint:#3aa7a0;
-  --blu:#2f7fb8;
-  --yel:#ffcf3a;
+  /* layout: one screen. slim score rail on top, the table fills everything below it. bright circus look: red, cream, gold and blue under dark plum ink. */
+  --felt:#f2c35b;
+  --felt-deep:#2b1638;
+  --brass:#d98a1f;
+  --coral:#e23b2e;
+  --cream:#fff3d6;
+  --mint:#14a3a0;
+  --blu:#2d5fd0;
+  --yel:#ffd23f;
   --font-display:"Bungee","Arial Black",Impact,sans-serif;
   --font-body:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
   color-scheme:light;
@@ -43,23 +43,23 @@ body{
   display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;
   /* the page runs edge to edge (viewport-fit=cover), so the rail keeps clear of the status bar, notch or Dynamic Island */
   padding:calc(4px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 3px calc(12px + env(safe-area-inset-left,0px));
-  border-bottom:3px solid var(--felt-deep);background:#3aa7a0 radial-gradient(rgba(10,50,60,.35) 1.3px,transparent 1.8px) 0 0/6px 6px;
+  border-bottom:3px solid var(--felt-deep);background:#c92f25 radial-gradient(rgba(255,243,214,.28) 1.3px,transparent 1.8px) 0 0/6px 6px;
   position:relative;z-index:2;
 }
 .score{
   font-family:var(--font-display);font-size:25px;line-height:1.05;color:var(--yel);font-variant-numeric:tabular-nums;flex:1;min-width:0;
-  text-shadow:-1.5px -1.5px 0 #2a1a12,1.5px -1.5px 0 #2a1a12,-1.5px 1.5px 0 #2a1a12,1.5px 1.5px 0 #2a1a12,3px 3px 0 var(--coral),4.5px 4.5px 0 #2a1a12;
+  text-shadow:-1.5px -1.5px 0 #2b1638,1.5px -1.5px 0 #2b1638,-1.5px 1.5px 0 #2b1638,1.5px 1.5px 0 #2b1638,3px 3px 0 var(--coral),4.5px 4.5px 0 #2b1638;
 }
-.meta{order:3;flex-basis:100%;display:flex;gap:12px;align-items:baseline;font-size:16px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;line-height:1.05;color:var(--cream);text-shadow:1px 1px 0 #2a1a12}
+.meta{order:3;flex-basis:100%;display:flex;gap:12px;align-items:baseline;font-size:16px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;line-height:1.05;color:var(--cream);text-shadow:1px 1px 0 #2b1638}
 .meta b{font-weight:700;color:var(--yel);font-variant-numeric:tabular-nums}
-.mult{color:#e6fbf8}
+.mult{color:var(--cream)}
 .litlock{color:var(--yel)}
 .snd{
   font:700 15px var(--font-body);letter-spacing:.06em;text-transform:uppercase;
-  color:#2a1a12;background:var(--cream);border:2px solid #2a1a12;border-radius:4px;padding:3px 9px;white-space:nowrap;box-shadow:2px 2px 0 #2a1a12;
+  color:#2b1638;background:var(--cream);border:2px solid #2b1638;border-radius:4px;padding:3px 9px;white-space:nowrap;box-shadow:2px 2px 0 #2b1638;
 }
 .snd[aria-pressed="false"]{background:transparent;color:var(--cream);box-shadow:none;border-color:var(--cream)}
-.rld{background:var(--cream);color:#2a1a12;margin-right:6px;width:30px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.rld{background:var(--cream);color:#2b1638;margin-right:6px;width:30px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none}
 button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
 .stage{position:relative;flex:1;min-height:0;overflow:hidden}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -70,14 +70,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .card{
   position:absolute;left:50%;top:calc(var(--dh,0px) + (100% - var(--dh,0px))/2);transform:translate(-50%,-50%);
   width:min(334px,calc(100% - 28px));max-height:calc(100% - var(--dh,0px) - 10px);overflow:hidden;padding:14px 14px 12px;text-align:center;
-  color:#2a1a12;background:var(--cream) radial-gradient(rgba(150,110,50,.22) 1px,transparent 1.5px) 0 0/5px 5px;border:4px solid #2a1a12;border-radius:3px;box-shadow:5px 5px 0 var(--coral),7px 7px 0 #2a1a12;
+  color:#2b1638;background:var(--cream) radial-gradient(rgba(226,59,46,.16) 1px,transparent 1.5px) 0 0/5px 5px;border:4px solid #2b1638;border-radius:3px;box-shadow:5px 5px 0 var(--coral),7px 7px 0 #2b1638;
   display:flex;flex-direction:column;gap:8px;
 }
 .card>*{flex:0 0 auto}
 .card[hidden]{display:none}
 .recs{display:flex;flex-direction:column;gap:8px;text-align:left;font-size:17px;line-height:1.25;flex:0 1 auto;min-height:0;overflow-y:auto;touch-action:pan-y}
 .recs[hidden]{display:none}
-.rh{font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#1f6a96;font-size:15px}
+.rh{font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#2d5fd0;font-size:15px}
 .top{list-style:none;margin:0;padding:0;counter-reset:r}
 .top li,.st div{display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums}
 .top li{counter-increment:r}
@@ -86,26 +86,26 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .st{margin:0}.st dd{margin:0;font-weight:700}
 .new{color:var(--coral);font-weight:700;margin-left:6px;font-size:14px;letter-spacing:.05em}
 .found{display:flex;flex-wrap:wrap;gap:5px}
-.found span{font-size:13px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:3px;box-shadow:inset 0 0 0 1.5px rgba(21,16,29,.35);opacity:.6}
-.found span.on{background:var(--yel);color:#2a1a12;box-shadow:inset 0 0 0 1.5px #2a1a12;opacity:1}
+.found span{font-size:13px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:3px;box-shadow:inset 0 0 0 1.5px rgba(43,22,56,.35);opacity:.6}
+.found span.on{background:var(--yel);color:#2b1638;box-shadow:inset 0 0 0 1.5px #2b1638;opacity:1}
 .card h1{
   font-family:var(--font-display);font-size:28px;line-height:1.05;margin:0;color:var(--yel);text-wrap:balance;
-  text-shadow:-2px -2px 0 #2a1a12,2px -2px 0 #2a1a12,-2px 2px 0 #2a1a12,2px 2px 0 #2a1a12,4px 4px 0 var(--coral),6px 6px 0 #2a1a12;
+  text-shadow:-2px -2px 0 #2b1638,2px -2px 0 #2b1638,-2px 2px 0 #2b1638,2px 2px 0 #2b1638,4px 4px 0 var(--coral),6px 6px 0 #2b1638;
   padding:2px 4px 6px;
 }
 .card p{margin:0;font-size:19px;line-height:1.25;font-weight:500}
-.card .final{font-family:var(--font-display);font-size:24px;color:#2a1a12;font-weight:400}
-.card p.sum{font-size:18px;font-weight:700;letter-spacing:.03em;color:#1f6a96}
+.card .final{font-family:var(--font-display);font-size:24px;color:#2b1638;font-weight:400}
+.card p.sum{font-size:18px;font-weight:700;letter-spacing:.03em;color:#2d5fd0}
 .card p.sum[hidden]{display:none}
 .go{
   font-family:var(--font-display);font-size:20px;color:var(--cream);background:var(--coral);
-  border:3px solid #2a1a12;border-radius:4px;padding:12px 10px;margin-top:2px;box-shadow:3px 3px 0 #2a1a12;
-  text-shadow:-1px -1px 0 #2a1a12,1px -1px 0 #2a1a12,-1px 1px 0 #2a1a12,1px 1px 0 #2a1a12;
+  border:3px solid #2b1638;border-radius:4px;padding:12px 10px;margin-top:2px;box-shadow:3px 3px 0 #2b1638;
+  text-shadow:-1px -1px 0 #2b1638,1px -1px 0 #2b1638,-1px 1px 0 #2b1638,1px 1px 0 #2b1638;
 }
-.go:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #2a1a12}
+.go:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #2b1638}
 .hint{
   position:absolute;left:50%;transform:translateX(-50%);bottom:10px;text-align:center;pointer-events:none;white-space:nowrap;
-  font-size:17px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#2a1a12;background:var(--yel);border:3px solid #2a1a12;padding:2px 10px;box-shadow:3px 3px 0 #2a1a12;
+  font-size:17px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#2b1638;background:var(--yel);border:3px solid #2b1638;padding:2px 10px;box-shadow:3px 3px 0 #2b1638;
 }
 .hint[hidden]{display:none}
 /* cover-style start card: masthead, splash, tagline. Only while .cv is set. */
@@ -114,23 +114,24 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .card:not(.cv) #splash,.card:not(.cv) .subt,.card:not(.cv) .links{display:none!important}
 .card.cv{
   top:50%;width:min(360px,calc(100% - 10px));max-height:calc(100% - 10px);padding:0;gap:0;
-  background:var(--cream) radial-gradient(rgba(150,110,50,.22) 1px,transparent 1.5px) 0 0/5px 5px;
+  background:var(--cream) radial-gradient(rgba(226,59,46,.16) 1px,transparent 1.5px) 0 0/5px 5px;
 }
 .card.cv .cv-only,.card.cv .subt{display:block}
 .card.cv .subt{display:flex}
 .card.cv .mast{
-  display:block;position:relative;padding:8px 8px 0;background:var(--blu) radial-gradient(rgba(10,40,70,.35) 1.3px,transparent 1.8px) 0 0/6px 6px;border-bottom:4px solid #2a1a12;
+  display:block;position:relative;padding:8px 8px 0;background:var(--blu) radial-gradient(rgba(255,243,214,.3) 1.3px,transparent 1.8px) 0 0/6px 6px;border-bottom:4px solid #2b1638;
 }
 .card.cv h1{font-size:min(37px,9.9vw);letter-spacing:.01em;padding:4px 0 8px;text-wrap:nowrap}
 .subt{
-  display:flex;justify-content:space-between;align-items:center;margin:0 -8px;padding:3px 10px 3px;background:var(--coral);border-top:3px solid #2a1a12;
-  font:700 16px var(--font-body);letter-spacing:.2em;color:var(--cream);text-shadow:1px 1px 0 #2a1a12;
+  display:flex;justify-content:space-between;align-items:center;margin:0 -8px;padding:3px 10px 3px;background:var(--coral);border-top:3px solid #2b1638;
+  font:700 15px var(--font-body);letter-spacing:.1em;color:var(--cream);text-shadow:1px 1px 0 #2b1638;white-space:nowrap;gap:6px;
 }
-.subt b{font:700 13px var(--font-body);letter-spacing:.1em;color:#2a1a12;background:var(--yel);border:2px solid #2a1a12;padding:0 6px;text-shadow:none;transform:rotate(-2deg)}
-#splash{position:static;display:block;width:100%;height:118px;border-bottom:4px solid #2a1a12}
+@media (max-width:360px){.subt{font-size:13px;letter-spacing:.05em}}
+.subt b{font:700 13px var(--font-body);letter-spacing:.1em;color:#2b1638;background:var(--yel);border:2px solid #2b1638;padding:0 6px;text-shadow:none;transform:rotate(-2deg);white-space:nowrap}
+#splash{position:static;display:block;width:100%;height:118px;border-bottom:4px solid #2b1638}
 .tag{
-  position:relative;margin:-14px 12px 0;padding:3px 8px;align-self:center;background:var(--yel);border:3px solid #2a1a12;box-shadow:3px 3px 0 #2a1a12;transform:rotate(-1.2deg);
-  font:700 15px/1.1 var(--font-body);letter-spacing:.04em;text-transform:uppercase;color:#2a1a12;z-index:2;
+  position:relative;margin:-14px 12px 0;padding:3px 8px;align-self:center;background:var(--yel);border:3px solid #2b1638;box-shadow:3px 3px 0 #2b1638;transform:rotate(-1.2deg);
+  font:700 15px/1.1 var(--font-body);letter-spacing:.04em;text-transform:uppercase;color:#2b1638;z-index:2;
 }
 .card.cv .body{display:flex;flex-direction:column;gap:6px;padding:10px 12px 12px;flex:0 1 auto;min-height:0;overflow:hidden}
 .card .body{display:contents}
@@ -138,7 +139,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 /* clean cover: hero Play button, quiet links row, one panel at a time, quiet score rail */
 .card.cv .go{font-size:26px;padding:14px 10px}
 .card.cv .links{display:flex;justify-content:center;gap:18px}
-.lnk{font:700 15px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:#2a1a12;background:none;border:0;border-radius:0;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;padding:0 10px;min-height:44px;box-shadow:none}
+.lnk{font:700 15px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:#2b1638;background:none;border:0;border-radius:0;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;padding:0 10px;min-height:44px;box-shadow:none}
 .lnk[hidden]{display:none}
 .bestline{font-size:19px}
 .bestline b{font-weight:700}
@@ -155,20 +156,22 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
 @media (max-height:720px){
   #splash{height:100px}.how{font-size:14px}.card.cv .body{gap:5px;padding:8px 12px 10px}
 }
-.match{display:flex;align-items:center;justify-content:center;gap:6px;font:700 15px var(--font-body);letter-spacing:.05em;text-transform:uppercase;color:#2a1a12;position:relative}
+.match{display:flex;align-items:center;justify-content:center;gap:6px;font:700 15px var(--font-body);letter-spacing:.05em;text-transform:uppercase;color:#2b1638;position:relative}
 .match[hidden]{display:none}
-.reel{font-family:var(--font-display);font-size:21px;line-height:1;color:var(--yel);background:#2a1a12;border:3px solid #2a1a12;border-radius:3px;padding:3px 6px 2px;font-variant-numeric:tabular-nums;box-shadow:2px 2px 0 var(--coral)}
-.reel.win{background:var(--coral);color:var(--cream);box-shadow:2px 2px 0 #2a1a12}
-.mw{font-family:var(--font-display);font-size:16px;color:#2a1a12;background:var(--yel);border:3px solid #2a1a12;padding:3px 8px 2px;transform:rotate(-5deg);box-shadow:3px 3px 0 var(--coral)}
+.reel{font-family:var(--font-display);font-size:21px;line-height:1;color:var(--yel);background:#2b1638;border:3px solid #2b1638;border-radius:3px;padding:3px 6px 2px;font-variant-numeric:tabular-nums;box-shadow:2px 2px 0 var(--coral)}
+.reel.win{background:var(--coral);color:var(--cream);box-shadow:2px 2px 0 #2b1638}
+.mw{font-family:var(--font-display);font-size:16px;color:#2b1638;background:var(--yel);border:3px solid #2b1638;padding:3px 8px 2px;transform:rotate(-5deg);box-shadow:3px 3px 0 var(--coral)}
 .mw[hidden]{display:none}
-/* Fossil Canyon additions */
+/* table picker, shared by the three pages */
 #meta{display:contents}
 .pick{display:none;align-items:center;justify-content:center;gap:6px;flex-wrap:nowrap}
 .card.cv .pick{display:flex}
 .card.cv.pn .pick{display:none}
-.pick span{flex:none;font:700 12px var(--font-body);letter-spacing:.1em;text-transform:uppercase;color:#2a1a12;opacity:.75;margin-right:0}
-.pick a{flex:1 1 0;min-width:0;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 6px;border:3px solid #2a1a12;border-radius:999px;color:#2a1a12;background:transparent;text-decoration:none;font:700 14px var(--font-body);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
-.pick a[aria-current="true"]{background:var(--yel);box-shadow:2px 2px 0 #2a1a12}
+.pick span{flex:none;font:700 12px var(--font-body);letter-spacing:.1em;text-transform:uppercase;color:#2b1638;opacity:.75;margin-right:0}
+.pick a{flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 8px;border:3px solid #2b1638;border-radius:999px;color:#2b1638;background:transparent;text-decoration:none;font:700 14px var(--font-body);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
+.pick a[aria-current="true"]{background:var(--yel);box-shadow:2px 2px 0 #2b1638}
+@media (max-width:420px){.pick span{display:none}.pick a{padding:0 4px}}
+@media (max-width:360px){.pick{gap:4px}.pick a{font-size:13px;letter-spacing:0;padding:0 3px;border-width:2px}}
 .pick a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
 </style>
 </head>
@@ -192,9 +195,9 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
   <div class="card cv" id="card">
     <div class="mast">
     <h1 id="cardTitle">Big Top</h1>
-    <div class="subt"><span>THE BIG DIG</span><b>No. 2</b></div></div>
-    <canvas id="splash" class="cv-only" role="img" aria-label="Old Rex the dinosaur skeleton rising in a desert canyon"></canvas>
-    <div class="tag cv-only" id="tag">Wake Old Rex and rebuild the bones!</div>
+    <div class="subt"><span>THE GREATEST LITTLE SHOW</span><b>No. 3</b></div></div>
+    <canvas id="splash" class="cv-only" role="img" aria-label="a red and cream circus tent with a cannon, hoops and balloons under a bright sky"></canvas>
+    <div class="tag cv-only" id="tag">Fire the cannon and spell CIRCUS!</div>
     <div class="body">
     <p class="final" id="final" hidden></p>
     <div class="match" id="match" hidden><span>Match</span><b class="reel" id="mScore">00</b><span>vs</span><b class="reel" id="mSpin">--</b><span class="mw" id="mWin" hidden>MATCH!</span></div>
@@ -203,13 +206,14 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
     <ul id="cardMore" class="how" hidden>
       <li>Flip: tap the left or right half of the table.</li>
       <li>Launch: hold anywhere, then let go.</li>
-      <li>Break the three Rock Layers, then drop the ball in the Dig Pit to find a bone.</li>
-      <li>Five bones rebuild the skeleton and light the Stampede.</li>
-      <li>Hit Old Rex three times to wake him for a two-ball Rampage.</li>
+      <li>Drop the ball in the Cannon, then tap to fire it through a Hoop. The flaming Hoop is worth most.</li>
+      <li>Pop the three Balloons to bring out the Ringmaster, then hit him three times.</li>
+      <li>Lock three balls at the Juggler for the Juggling Act.</li>
+      <li>Perform all six acts to spell CIRCUS and light the Grand Finale.</li>
     </ul>
     <p class="sum" id="sum" hidden></p>
     <div class="recs" id="recs" hidden></div>
-    <nav class="pick cv-only" id="pick" aria-label="Tiny Tables: choose a table"><span>Table</span><a data-table="comet" href="index.html?table=comet">Comet Alley</a><a data-table="canyon" href="canyon.html" aria-current="true">Fossil Canyon</a></nav>
+    <nav class="pick cv-only" id="pick" aria-label="Tiny Tables: choose a table"><span>Table</span><a data-table="comet" href="index.html?table=comet">Comet Alley</a><a data-table="canyon" href="canyon.html">Fossil Canyon</a><a data-table="bigtop" href="bigtop.html" aria-current="true">Big Top</a></nav>
     <button class="go" id="go" type="button">Play</button>
     <div class="links cv-only" id="links">
       <button class="lnk" id="howBtn" type="button" aria-expanded="false">How to play</button>
