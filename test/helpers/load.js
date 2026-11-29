@@ -50,23 +50,28 @@ function readFile(rel) {
   return fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
 }
 
-// Returns loadCanyon(seed): each call runs shared/engine.js then tables/canyon/sim.js in a
-// new empty vm context, seeds Math.random inside it with mulberry32(seed), and returns
-// makeSim(). The context of the latest call is kept in loadCanyon.context so a test can
-// stub Math.random there.
-function makeCanyonLoader() {
+// Returns loadTable(seed) for tables/<id>/sim.js: each call runs shared/engine.js then the table's
+// sim.js in a new empty vm context, seeds Math.random inside it with mulberry32(seed), and returns
+// makeSim(). The context of the latest call is kept in loadTable.context so a test can stub
+// Math.random there.
+function makeTableLoader(id) {
   const engineSource = readFile('shared/engine.js');
-  const simSource = readFile('tables/canyon/sim.js');
-  function loadCanyon(seed) {
+  const simSource = readFile('tables/' + id + '/sim.js');
+  function loadTable(seed) {
     const ctx = vm.createContext({});
     vm.runInContext(engineSource, ctx, { filename: 'shared/engine.js' });
-    vm.runInContext(simSource, ctx, { filename: 'tables/canyon/sim.js' });
+    vm.runInContext(simSource, ctx, { filename: 'tables/' + id + '/sim.js' });
     ctx.__rand = mulberry32(seed);
     vm.runInContext('Math.random = __rand;', ctx);
-    loadCanyon.context = ctx;
+    loadTable.context = ctx;
     return vm.runInContext('makeSim()', ctx);
   }
-  return loadCanyon;
+  return loadTable;
 }
 
-module.exports = { readPage, extractSim, mulberry32, makeLoader, readFile, makeCanyonLoader };
+// Same as makeTableLoader('canyon').
+function makeCanyonLoader() {
+  return makeTableLoader('canyon');
+}
+
+module.exports = { readPage, extractSim, mulberry32, makeLoader, readFile, makeCanyonLoader, makeTableLoader };
