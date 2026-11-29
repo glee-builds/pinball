@@ -12,7 +12,7 @@ const load = require('./helpers/load');
 
 function read(rel) { return load.readFile(rel); }
 
-const SCRIPT_ORDER = ['shared/engine.js', 'tables/bigtop/sim.js', 'shared/shell.js', 'shared/artkit.js', 'tables/bigtop/art.js'];
+const SCRIPT_ORDER = ['shared/tables.js', 'shared/engine.js', 'tables/bigtop/sim.js', 'shared/shell.js', 'shared/artkit.js', 'tables/bigtop/art.js'];
 
 /* ---------- bigtop.html ---------- */
 
@@ -46,7 +46,7 @@ test('bigtop.html: every inline script compiles', function () {
   });
 });
 
-test('bigtop.html: loads engine.js, bigtop sim.js, shell.js, artkit.js and art.js, in that order', function () {
+test('bigtop.html: loads tables.js, engine.js, bigtop sim.js, shell.js, artkit.js and art.js, in that order', function () {
   const list = srcs(page);
   const at = SCRIPT_ORDER.map(function (f) { return list.findIndex(function (s) { return s === f || s.endsWith('/' + f); }); });
   SCRIPT_ORDER.forEach(function (f, i) { assert.ok(at[i] >= 0, f + ' is not referenced'); });
@@ -121,7 +121,9 @@ test('bigtop.html keeps the iPhone fixes: edge to edge, safe areas, no rubber ba
   const meta = /<meta\b[^>]*name=["']viewport["'][^>]*>/i.exec(page);
   assert.ok(meta, 'no viewport meta');
   assert.ok(/viewport-fit\s*=\s*cover/.test(meta[0]), 'the viewport meta lacks viewport-fit=cover: ' + meta[0]);
-  const css = (page.match(/<style\b[^>]*>([\s\S]*?)<\/style>/gi) || []).join('\n');
+  // the page's own inline style plus the shared sheet it links
+  assert.ok(/<link\b[^>]*rel="stylesheet"[^>]*href="shared\/shell\.css"/.test(page), 'bigtop.html does not link shared/shell.css');
+  const css = (page.match(/<style\b[^>]*>([\s\S]*?)<\/style>/gi) || []).concat(read('shared/shell.css')).join('\n');
   assert.ok(css.indexOf('env(safe-area-inset-top') >= 0, 'the CSS never uses env(safe-area-inset-top');
   assert.ok(/overscroll-behavior\s*:\s*none/.test(css), 'the CSS lacks overscroll-behavior:none');
   // every rule whose selector is plain "body" (not "html,body"): one of them must pin the page
@@ -135,39 +137,26 @@ test('bigtop.html keeps the iPhone fixes: edge to edge, safe areas, no rubber ba
 
 /* ---------- table picker ---------- */
 
-// the element with id="pick", from its opening tag to its matching close
-function pickBlock(text) {
-  const at = text.indexOf('id="pick"');
-  assert.ok(at >= 0);
-  const open = text.lastIndexOf('<', at);
-  const tag = /^<(\w+)/.exec(text.slice(open))[1];
-  const re = new RegExp('<(/?)' + tag + '\\b[^>]*>', 'gi');
-  re.lastIndex = open;
-  let depth = 0, end = -1, m;
-  while ((m = re.exec(text))) {
-    depth += m[1] ? -1 : 1;
-    if (depth === 0) { end = re.lastIndex; break; }
-  }
-  assert.ok(end > open, 'could not find the end of the #pick element');
-  return text.slice(open, end);
-}
+// The picker is built by renderPick from PIN_TABLES (shared/tables.js); test/tables.test.js checks the markup it makes.
+test('bigtop.html has an empty #pick nav, filled from PIN_TABLES, and bigtop is in the list', function () {
+  assert.ok(/<nav\b[^>]*\bid="pick"[^>]*><\/nav>/.test(page), 'bigtop.html needs an empty <nav id="pick"></nav>');
+  const t = load.loadTables().tables.find(function (x) { return x.id === 'bigtop'; });
+  assert.ok(t, 'PIN_TABLES has no bigtop entry');
+  assert.strictEqual(t.href, 'bigtop.html');
+});
 
-['index.html', 'canyon.html', 'bigtop.html'].forEach(function (f) {
-  const text = read(f);
-  test(f + ' has a table picker linking to all three tables', function () {
-    const inside = pickBlock(text);
-    ['comet', 'canyon', 'bigtop'].forEach(function (id) {
-      assert.ok(new RegExp('<a\\b[^>]*data-table="' + id + '"').test(inside), '#pick has no link with data-table="' + id + '"');
-    });
-    assert.ok(/<a\b[^>]*data-table="bigtop"[^>]*href="bigtop\.html/.test(inside) || /<a\b[^>]*href="bigtop\.html[^>]*data-table="bigtop"/.test(inside), 'the bigtop link goes to bigtop.html');
-  });
+test('bigtop.html keeps only its own colours and the subtitle bar overrides inline', function () {
+  const css = (page.match(/<style\b[^>]*>([\s\S]*?)<\/style>/gi) || []).join('\n');
+  assert.ok(/:root\s*\{/.test(css) && /--felt-deep\s*:/.test(css), 'the inline style should set the :root colours');
+  assert.ok(css.split('\n').length < 45, 'the inline style should stay short; shared rules belong in shared/shell.css');
 });
 
 /* ---------- index.html remembers the table ---------- */
 
 const indexText = read('index.html');
-test('index.html redirects to bigtop.html when pinballTable is bigtop', function () {
-  // the stored value is read, checked against 'bigtop' and the page is replaced with that table's page
-  const m = /getItem\(\s*['"]pinballTable['"]\s*\)[\s\S]{0,300}?===?\s*['"]bigtop['"][\s\S]{0,300}?location\.replace\(\s*(['"]bigtop\.html['"]|\w+\s*\+\s*['"]\.html['"])\s*\)/.exec(indexText);
-  assert.ok(m, 'no location.replace to bigtop.html after the pinballTable check');
+test('index.html redirects to the table in PIN_TABLES that pinballTable names', function () {
+  // the stored value is read, looked up in PIN_TABLES (findPinTable), and the page is replaced with that entry's href
+  const m = /getItem\(\s*['"]pinballTable['"]\s*\)[\s\S]{0,300}?findPinTable\([^)]*\)[\s\S]{0,300}?location\.replace\(\s*\w+\.href\s*\)/.exec(indexText);
+  assert.ok(m, 'no findPinTable lookup and location.replace(entry.href) after the pinballTable check');
+  assert.ok(load.loadTables().tables.some(function (x) { return x.id === 'bigtop' && x.href === 'bigtop.html'; }), 'PIN_TABLES has no bigtop.html entry');
 });

@@ -12,7 +12,7 @@ const load = require('./helpers/load');
 
 function read(rel) { return load.readFile(rel); }
 
-const SCRIPT_ORDER = ['shared/engine.js', 'tables/canyon/sim.js', 'shared/shell.js', 'shared/artkit.js', 'tables/canyon/art.js'];
+const SCRIPT_ORDER = ['shared/tables.js', 'shared/engine.js', 'tables/canyon/sim.js', 'shared/shell.js', 'shared/artkit.js', 'tables/canyon/art.js'];
 
 /* ---------- canyon.html ---------- */
 
@@ -46,7 +46,7 @@ test('canyon.html: every inline script compiles', function () {
   });
 });
 
-test('canyon.html: loads engine.js, canyon sim.js, shell.js, artkit.js and art.js, in that order', function () {
+test('canyon.html: loads tables.js, engine.js, canyon sim.js, shell.js, artkit.js and art.js, in that order', function () {
   const list = srcs(page);
   const at = SCRIPT_ORDER.map(function (f) { return list.findIndex(function (s) { return s === f || s.endsWith('/' + f); }); });
   SCRIPT_ORDER.forEach(function (f, i) { assert.ok(at[i] >= 0, f + ' is not referenced'); });
@@ -117,25 +117,17 @@ test('neither handler table handles an event that is never emitted', function ()
 
 /* ---------- table picker ---------- */
 
-['index.html', 'canyon.html'].forEach(function (f) {
-  const text = read(f);
-  test(f + ' has a table picker linking to both tables', function () {
-    const at = text.indexOf('id="pick"');
-    assert.ok(at >= 0);
-    // the element that holds the id: from its opening tag to its matching close
-    const open = text.lastIndexOf('<', at);
-    const tag = /^<(\w+)/.exec(text.slice(open))[1];
-    const re = new RegExp('<(/?)' + tag + '\\b[^>]*>', 'gi');
-    re.lastIndex = open;
-    let depth = 0, end = -1, m;
-    while ((m = re.exec(text))) {
-      depth += m[1] ? -1 : 1;
-      if (depth === 0) { end = re.lastIndex; break; }
-    }
-    assert.ok(end > open, 'could not find the end of the #pick element');
-    const inside = text.slice(open, end);
-    ['comet', 'canyon'].forEach(function (id) {
-      assert.ok(new RegExp('<a\\b[^>]*data-table="' + id + '"').test(inside), '#pick has no link with data-table="' + id + '"');
-    });
-  });
+// The picker is built by renderPick from PIN_TABLES (shared/tables.js); test/tables.test.js checks the markup it makes.
+test('canyon.html has an empty #pick nav, filled from PIN_TABLES, and canyon is in the list', function () {
+  assert.ok(/<nav\b[^>]*\bid="pick"[^>]*><\/nav>/.test(page), 'canyon.html needs an empty <nav id="pick"></nav>');
+  const t = load.loadTables().tables.find(function (x) { return x.id === 'canyon'; });
+  assert.ok(t, 'PIN_TABLES has no canyon entry');
+  assert.strictEqual(t.href, 'canyon.html');
+});
+
+test('canyon.html links shared/shell.css and keeps only its own colours inline', function () {
+  assert.ok(/<link\b[^>]*rel="stylesheet"[^>]*href="shared\/shell\.css"/.test(page), 'canyon.html does not link shared/shell.css');
+  const css = (page.match(/<style\b[^>]*>([\s\S]*?)<\/style>/gi) || []).join('\n');
+  assert.ok(/:root\s*\{/.test(css) && /--felt-deep\s*:/.test(css), 'the inline style should set the :root colours');
+  assert.ok(css.split('\n').length < 40, 'the inline style should stay short; shared rules belong in shared/shell.css');
 });

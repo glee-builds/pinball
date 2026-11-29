@@ -2,7 +2,8 @@
    game-over card, the score rail, pop-up text, display banners and the frame loop. A table supplies its looks and its
    reactions as a TABLE object (tables/<id>/art.js). Comet Alley (index.html) predates this file and has its own copy.
 
-   Page: <id>.html loads shared/engine.js, tables/<id>/sim.js, shared/shell.js, tables/<id>/art.js and then runs
+   Page: <id>.html loads shared/tables.js, shared/engine.js, tables/<id>/sim.js, shared/shell.js, shared/artkit.js,
+         tables/<id>/art.js and then runs
          PinShell.start(makeSim(), TheTableObject);
    The only global this file adds is PinShell.
 
@@ -58,7 +59,7 @@
    Page elements the shell expects (same ids as index.html):
      #score #ball #mult #best #meta (span the shell fills from TABLE.meta) #snd #rld #hud #stage #back #disp #c #pad
      #card #cardTitle #splash #tag #final #match #mScore #mSpin #mWin #cardText #homeBest #cardMore #sum #recs #go
-     #links #howBtn #recBtn #hint #pick (the table picker: <a> links, the current table has aria-current="true")
+     #links #howBtn #recBtn #hint #pick (the table picker: an empty <nav>, start() fills it from PIN_TABLES in shared/tables.js with renderPick)
    --------------------------------------------------------------------------------------------------------------- */
 var PinShell = (function () {
   'use strict';
@@ -316,16 +317,7 @@ var PinShell = (function () {
     el('recBtn').addEventListener('click', function () {
       togglePanel(el('recBtn'), 'recs');
     });
-    var pick = el('pick');
-    if (pick)
-      pick.addEventListener('click', function (e) {
-        var a = e.target;
-        while (a && a !== pick && a.tagName !== 'A') a = a.parentNode;
-        if (!a || a === pick || !a.dataset || !a.dataset.table) return;
-        try {
-          localStorage.setItem('pinballTable', a.dataset.table);
-        } catch (x) {}
-      });
+    renderPick(el('pick'), table.id);
 
     function startMatch(v) {
       matchAnim = { t: 0, v: v, done: false, win: sim.st.matchWin, n: 0 };

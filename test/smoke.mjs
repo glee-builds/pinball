@@ -216,11 +216,36 @@ async function picker(file) {
   }
 }
 
+// A tap on a picker link remembers that table, whichever page the link is on.
+async function pickClick(file) {
+  const browser = await chromium.launch();
+  try {
+    for (const [id, lands] of [['comet', 'index.html'], ['canyon', 'canyon.html'], ['bigtop', 'bigtop.html']]) {
+      const context = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+      await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
+      const page = await context.newPage();
+      page.on('pageerror', () => {});
+      await page.goto(pathToFileURL(path.join(root, file)).href + '?table=comet');
+      await sleep(300);
+      await page.click(`#pick a[data-table="${id}"]`);
+      await sleep(400);
+      const at = path.basename(new URL(page.url()).pathname);
+      const saved = await page.evaluate(() => localStorage.getItem('pinballTable'));
+      if (saved !== id) errors.push(`assertion (${file} pick ${id}): pinballTable should be "${id}", is ${saved}`);
+      if (at !== lands) errors.push(`assertion (${file} pick ${id}): landed on ${at}, expected ${lands}`);
+      await context.close();
+    }
+    console.log(`${file}: picker taps remember the table`);
+  } finally {
+    await browser.close();
+  }
+}
+
 // index.html opens on the table played last (the home-screen icon always opens index.html).
 async function redirect() {
   const browser = await chromium.launch();
   try {
-    const cases = [['bigtop', '', 'bigtop.html'], ['canyon', '', 'canyon.html'], ['bigtop', '?table=comet', 'index.html'], ['nonsense', '', 'index.html']];
+    const cases = [['bigtop', '', 'bigtop.html'], ['canyon', '', 'canyon.html'], ['bigtop', '?table=comet', 'index.html'], ['nonsense', '', 'index.html'], ['comet', '', 'index.html'], ['constructor', '', 'index.html']];
     for (const [saved, query, lands] of cases) {
       const context = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
       await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
@@ -282,18 +307,20 @@ async function badSaves(file, query, key, healthy) {
   }
 }
 
-await run('index.html', { globals: ['makeSim'] });
+// shared/tables.js adds PIN_TABLES, findPinTable and renderPick to every page
+const TABLE_GLOBALS = ['PIN_TABLES', 'findPinTable', 'renderPick'];
+await run('index.html', { globals: ['makeSim', ...TABLE_GLOBALS] });
 await lostLift('index.html');
 for (const [file, art] of [['canyon.html', 'CanyonArt'], ['bigtop.html', 'BigTopArt']]) {
   if (fs.existsSync(path.join(root, file))) {
-    await run(file, { globals: [art, 'PinArt', 'PinShell', 'makeEngine', 'makeSim'] });
+    await run(file, { globals: [art, 'PinArt', 'PinShell', 'makeEngine', 'makeSim', ...TABLE_GLOBALS] });
     await lostLift(file);
   } else {
     console.log(file + ' not found, skipping');
   }
 }
 for (const file of ['index.html', 'canyon.html', 'bigtop.html']) {
-  if (fs.existsSync(path.join(root, file))) await picker(file);
+  if (fs.existsSync(path.join(root, file))) { await picker(file); await pickClick(file); }
 }
 await redirect();
 await badSaves('index.html', '?table=comet', 'cometAlleyRecords', {
