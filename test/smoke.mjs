@@ -143,6 +143,30 @@ async function lostLift(file) {
     if (!held.some(Boolean)) errors.push(`assertion (${file}): the right flipper should be up while its finger is down`);
     if (after.some(Boolean)) errors.push(`assertion (${file}): a flipper stayed up after a lost finger lift: [${after}]`);
     console.log(`${file}: lost finger lift: held [${held}], after the next tap [${after}]`);
+
+    // A swipe anywhere on the game must not move the page: every touchmove is cancelled and nothing scrolls.
+    await page.evaluate(() => {
+      window.__moves = [];
+      window.addEventListener('touchmove', (e) => window.__moves.push(e.defaultPrevented));
+    });
+    const rail = await page.locator('.rail').boundingBox();
+    for (const [sx, sy] of [[box.x + box.width / 2, box.y + box.height * 0.7], [rail.x + rail.width / 2, rail.y + rail.height - 8]]) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: sx, y: sy, id: 2 }] });
+      for (let k = 1; k <= 6; k++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: sx, y: sy - 30 * k, id: 2 }] });
+        await sleep(16);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(60);
+    }
+    const lock = await page.evaluate(() => ({
+      moves: window.__moves, y: window.scrollY, top: document.querySelector('.rail').getBoundingClientRect().top,
+      body: getComputedStyle(document.body).position, over: getComputedStyle(document.documentElement).overscrollBehaviorY,
+    }));
+    if (!lock.moves.length || lock.moves.some((v) => !v)) errors.push(`assertion (${file}): a swipe was not cancelled: [${lock.moves}]`);
+    if (lock.y !== 0 || lock.top !== 0) errors.push(`assertion (${file}): the page moved under a swipe (scrollY ${lock.y}, rail top ${lock.top})`);
+    if (lock.body !== 'fixed' || lock.over !== 'none') errors.push(`assertion (${file}): the page is not locked (body ${lock.body}, overscroll ${lock.over})`);
+    console.log(`${file}: swipes cancelled ${lock.moves.filter(Boolean).length}/${lock.moves.length}, scrollY ${lock.y}`);
   } finally {
     await browser.close();
   }

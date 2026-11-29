@@ -607,6 +607,20 @@ var PinShell = (function () {
     function touchSync(e) {
       if (e.touches && e.touches.length === 0) allUp(true);
     }
+    // The page must never slide under a finger. CSS already says so; this is the backstop for iOS, which
+    // can still drag or bounce a home-screen app. Only the two lists on the card may scroll.
+    document.addEventListener(
+      'touchmove',
+      function (e) {
+        var t = e.target;
+        if (t && t.closest && t.closest('.recs,.how')) return;
+        if (e.cancelable) e.preventDefault();
+      },
+      { passive: false }
+    );
+    window.addEventListener('scroll', function () {
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    });
     document.addEventListener('touchend', touchSync, true);
     document.addEventListener('touchcancel', touchSync, true);
     window.addEventListener('blur', function () {
