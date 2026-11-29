@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Tiny Tables">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Tiny Tables: Comet Alley</title>
@@ -31,9 +34,12 @@ body{
   display:flex;flex-direction:column;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
   overscroll-behavior:none;
+  padding-bottom:env(safe-area-inset-bottom,0px); /* keep the flippers above the home bar */
 }
 .rail{
-  display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;padding:4px 12px 3px;
+  display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;
+  /* the page runs edge to edge (viewport-fit=cover), so the rail keeps clear of the status bar, notch or Dynamic Island */
+  padding:calc(4px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 3px calc(12px + env(safe-area-inset-left,0px));
   border-bottom:3px solid var(--felt-deep);background:#2457b8 radial-gradient(rgba(8,16,60,.4) 1.3px,transparent 1.8px) 0 0/6px 6px;
   position:relative;z-index:2;
 }
@@ -3405,6 +3411,31 @@ function makeSim() {
   }
   pad.addEventListener('pointerup', up);
   pad.addEventListener('pointercancel', up);
+  pad.addEventListener('lostpointercapture', up);
+  // A phone can swallow a finger lift (a system gesture, a notification, a third finger), which would leave
+  // a flipper held up for good. The touch list is the truth: once no finger is down, every flipper is let go.
+  function allUp(fire) {
+    var any = false;
+    for (var id in ptrs) any = true;
+    if (!any && charge === null) return;
+    ptrs = {};
+    if (charge !== null) {
+      if (fire) sim.launch((performance.now() - charge) / 900);
+      charge = null;
+    }
+    refreshFlippers();
+  }
+  function touchSync(e) {
+    if (e.touches && e.touches.length === 0) allUp(true);
+  }
+  document.addEventListener('touchend', touchSync, true);
+  document.addEventListener('touchcancel', touchSync, true);
+  window.addEventListener('blur', function () {
+    allUp(false);
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) allUp(false);
+  });
   pad.addEventListener('contextmenu', function (e) {
     e.preventDefault();
   });

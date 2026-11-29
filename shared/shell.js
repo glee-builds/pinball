@@ -590,6 +590,31 @@ var PinShell = (function () {
     }
     pad.addEventListener('pointerup', up);
     pad.addEventListener('pointercancel', up);
+    pad.addEventListener('lostpointercapture', up);
+    // A phone can swallow a finger lift (a system gesture, a notification, a third finger), which would leave
+    // a flipper held up for good. The touch list is the truth: once no finger is down, every flipper is let go.
+    function allUp(fire) {
+      var any = false;
+      for (var id in ptrs) any = true;
+      if (!any && charge === null) return;
+      ptrs = {};
+      if (charge !== null) {
+        if (fire) sim.launch((performance.now() - charge) / 900);
+        charge = null;
+      }
+      refreshFlippers();
+    }
+    function touchSync(e) {
+      if (e.touches && e.touches.length === 0) allUp(true);
+    }
+    document.addEventListener('touchend', touchSync, true);
+    document.addEventListener('touchcancel', touchSync, true);
+    window.addEventListener('blur', function () {
+      allUp(false);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) allUp(false);
+    });
     pad.addEventListener('contextmenu', function (e) {
       e.preventDefault();
     });
