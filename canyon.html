@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Tiny Tables">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Tiny Tables: Fossil Canyon</title>
@@ -31,9 +34,12 @@ body{
   display:flex;flex-direction:column;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
   overscroll-behavior:none;
+  padding-bottom:env(safe-area-inset-bottom,0px); /* keep the flippers above the home bar */
 }
 .rail{
-  display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;padding:4px 12px 3px;
+  display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;
+  /* the page runs edge to edge (viewport-fit=cover), so the rail keeps clear of the status bar, notch or Dynamic Island */
+  padding:calc(4px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 3px calc(12px + env(safe-area-inset-left,0px));
   border-bottom:3px solid var(--felt-deep);background:#3aa7a0 radial-gradient(rgba(10,50,60,.35) 1.3px,transparent 1.8px) 0 0/6px 6px;
   position:relative;z-index:2;
 }

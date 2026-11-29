@@ -104,9 +104,55 @@ async function run(file, opts) {
   }
 }
 
+// A finger lift the phone never delivers must not leave a flipper held up: the next touch that ends with
+// no finger down lets every flipper go. The page is served with one edit that exposes its sim to the test.
+async function lostLift(file) {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 760 },
+      hasTouch: true, isMobile: true, deviceScaleFactor: 1,
+    });
+    await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(file + ' pageerror: ' + (e.stack || e.message || e)));
+    await page.route('**/' + file + '*', async (r) => {
+      const html = fs.readFileSync(path.join(root, file), 'utf8')
+        .replace('PinShell.start(makeSim(), CanyonArt)', 'PinShell.start((window.__sim = makeSim()), CanyonArt)')
+        .replace('var sim = makeSim(),', 'var sim = (window.__sim = makeSim()),');
+      await r.fulfill({ body: html, contentType: 'text/html' });
+    });
+    await page.goto(pathToFileURL(path.join(root, file)).href + '?table=comet');
+    await sleep(400);
+    await page.click('#go');
+    const box = await page.locator('#pad').boundingBox();
+    const y = box.y + box.height * 0.8;
+    await page.evaluate(([x, yy]) => {
+      document.getElementById('pad').dispatchEvent(
+        new PointerEvent('pointerdown', { pointerId: 77, clientX: x, clientY: yy, bubbles: true, cancelable: true }));
+    }, [box.x + box.width * 0.75, y]);
+    await sleep(100);
+    const pressed = () => page.evaluate(() => window.__sim.flippers.map((f) => f.pressed));
+    const held = await pressed();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width * 0.25, y, id: 1 }] });
+    await sleep(80);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(100);
+    const after = await pressed();
+    if (!held.some(Boolean)) errors.push(`assertion (${file}): the right flipper should be up while its finger is down`);
+    if (after.some(Boolean)) errors.push(`assertion (${file}): a flipper stayed up after a lost finger lift: [${after}]`);
+    console.log(`${file}: lost finger lift: held [${held}], after the next tap [${after}]`);
+  } finally {
+    await browser.close();
+  }
+}
+
 await run('index.html', { globals: ['makeSim'] });
+await lostLift('index.html');
 if (fs.existsSync(path.join(root, 'canyon.html'))) {
   await run('canyon.html', { globals: ['CanyonArt', 'PinShell', 'makeEngine', 'makeSim'] });
+  await lostLift('canyon.html');
 } else {
   console.log('canyon.html not found, skipping');
 }
