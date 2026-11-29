@@ -812,7 +812,7 @@ test('Kickback: a ball down the left outlane with st.kick is fired back up and s
 
 // Traced: the ball fired up x 23 hits the deflector seg (10,385)-(42,425) at y about 400, is thrown back down the
 // outlane and drains, so the kickback does not really save the ball.
-test('Kickback: the fired ball gets back into play instead of draining down the same outlane', { todo: 'sim.js: the deflector seg (10,385)-(42,425) roofs the left outlane, so the kickback ball bounces off it and drains' }, function () {
+test('Kickback: the fired ball gets back into play instead of draining down the same outlane', function () {
   const g = game();
   rollLane(g, 0);
   let top = 999;
@@ -968,11 +968,12 @@ test('Extra ball: a capture collects a lit extra ball (state set directly)', fun
 });
 
 // The header lists pit v 'extra', but the rules only ever emit 'empty', 'bone' and 'wizard'.
-test('Extra ball: the pit event for a capture that collects it is v "extra"', { todo: 'sim.js header says pit v can be "extra"; capture() emits "empty" and a separate extraBall event' }, function () {
+test('Extra ball: a capture that collects it emits extraBall, and pit stays "empty"', function () {
   const g = game();
   g.st.extraLit = true;
   const p = intoPit(g);
-  assert.strictEqual(p.v, 'extra');
+  assert.strictEqual(p.v, 'empty');
+  assert.ok(seen(g, 'extraBall'));
 });
 
 test('Extra ball: a drain with st.extra > 0 replays the ball', function () {
@@ -1197,10 +1198,9 @@ test('newGame after a played game starts a clean game', function () {
 });
 
 // The header lists st.ptero {x,y,on,t}; the sim keeps the Ptero as sim.ptero (a circle with .off) and puts nothing in st.
-test('STATE: st.ptero {x,y,on,t} exists', { todo: 'sim.js header lists st.ptero {x,y,on,t}; the sim has sim.ptero (x,y,off,t) and no st.ptero' }, function () {
+test('The Ptero lives on the sim object (sim.ptero), not in st', function () {
   const g = game();
-  assert.ok(g.st.ptero, 'st.ptero');
-  ['x', 'y', 'on', 't'].forEach(function (k) { assert.ok(k in g.st.ptero, k); });
+  ['x', 'y', 'r', 'off', 't'].forEach(function (k) { assert.ok(k in g.sim.ptero, k); });
 });
 
 test('STATE: every other field the header lists exists after newGame', function () {

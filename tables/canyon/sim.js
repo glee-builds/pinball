@@ -16,7 +16,8 @@
      Ptero          a round target gliding left and right under the arc. After a hit it is gone for a few seconds.
      Upper flipper  flippers[2], on the right wall below the channel; it moves with the right button.
      DINO lanes     the four lanes at the bottom (left outlane, left inlane, right inlane, right outlane) = D I N O.
-     Kickback       left outlane, armed at each ball start.
+     Kickback       left outlane, armed at each ball start. It fires the ball up through the one-way deflector into the
+                    Canyon Loop, so a kickback save is also a loop.
      Geyser         between the flippers. While lit (st.geyser, lit at each ball start) it blows one ball that falls down the
                     middle back up into play, then goes out. geyserDef.spins Drill spins or a DINO word relight it.
                     It holds its fire while the ball saver is on.
@@ -48,13 +49,14 @@
      bones 0..5, skeletons, layers [bool x3] down, pitLit (all three down), dino [bool x4], dinos, kick,
      geyser, geySp, geysers, jackpots, expeditions,
      rexHits, rexNeed, rampages, loops, ramps, bLoops, bRamps (this ball), gold seconds left, golds,
-     ptero {x,y,on,t}, eggs, extraLit, extra, wizLit, wiz null | {t, jack}, wizards, skill, bumps,
+     eggs (the Ptero itself is sim.ptero {x,y,r,off,t}, not in st), extraLit, extra, wizLit, wiz null | {t, jack}, wizards, skill, bumps,
      mode 'none' | 'rampage' | 'wizard', match -1 | 0..9, matchWin, lastBonus
 
    EVENTS (t, v, x, y). From the engine: launch p, flip k, sling, spin id, hole id, kickout id, ramp i, rampFail i,
      save, drain, shootAgain, mbend, over. From these rules:
+     wall v (a hard knock on a wall, v = speed)
      bumper i x y        layer i x y (a Rock Layer fell)      layersDown        layersUp
-     pit v x y           v 'empty' | 'bone' | 'extra' | 'wizard'
+     pit v x y           v 'empty' | 'bone' | 'wizard' (an extra ball collected there is its own event, extraBall)
      bone n              skeleton n      wizardLit      wizardStart      wizardEnd n (super jackpots)
      skull n x y         n = hits still needed (0 while a multiball runs)       tailWhip 0 x y
      rampageStart        jackpot v x y   superJackpot n x y
@@ -129,7 +131,7 @@ function makeSim() {
   add(360, 250, 390, 225, { oneWay: true, nx: -25 / gl, ny: -30 / gl, e: 0.3, id: 'gate' }); // lane gate: up only
   add(40, 90, 80, 135, { oneWay: true, nx: 0.7474, ny: -0.6644, e: 0.3, id: 'loopGate' }); // one-way gate under the arc: a launched ball (coming from the right) drops off into the Boulders, a loop shot (coming up the left) passes
   add(80, 372, 56, 240, { id: 'loopGuide' }); // Canyon Loop inner guide (the lane narrows upwards)
-  add(10, 385, 42, 425, { e: 0.3, id: 'deflector' }); // sends a ball coming down the loop out into play, and roofs the left outlane
+  add(10, 385, 42, 425, { oneWay: true, nx: 0.7809, ny: -0.6247, e: 0.3, id: 'deflector' }); // one-way: sends a ball coming down the loop out into play and roofs the left outlane; the kickback fires up through it from below, into the Canyon Loop
   add(326, 200, 326, 330, { id: 'chanRail' }); // channel on the right: loop balls come down it onto the upper flipper
 
   // Rock Layers lane: axis from S going up and a little left; three drops across it, the Dig Pit behind them

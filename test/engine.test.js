@@ -380,7 +380,7 @@ test('a ramp is not entered below min speed, or outside ex0..ex1', function () {
 
 // engine.js rampStep clamps the climb speed at r.floor, so with floor 0 it stops at 0 and the ball hangs on the
 // ramp for ever instead of rolling back (rs never reaches 0 again). The header says floor 0 "can stall".
-test('with floor 0 a weak climb stalls, rolls back and emits rampFail', { todo: 'engine: with floor 0 the climb speed is clamped at 0, so the ball sticks on the ramp and rampFail never fires' }, function () {
+test('with floor 0 a weak climb stalls, rolls back and emits rampFail', function () {
   let fails = 0;
   const t = rampTable({ floor: 0 }, { rampFail: function () { fails++; } });
   const b = t.e.balls[0];

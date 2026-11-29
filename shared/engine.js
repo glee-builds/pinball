@@ -386,7 +386,7 @@ function makeEngine(def, rules) {
     var r = ramps[b.rp];
     if (!b.rc) {
       b.ru -= r.dec * dt;
-      if (b.ru < r.floor) b.ru = r.floor;
+      if (r.floor > 0 && b.ru < r.floor) b.ru = r.floor;
       if (b.ru < -900) b.ru = -900;
     }
     b.rs += b.ru * dt;
