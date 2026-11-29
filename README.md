@@ -4,6 +4,22 @@ A one-table pinball game for iPhone Safari. One HTML file, no build step, no acc
 
 Play: https://glee-builds.github.io/pinball/
 
+## Tables
+
+There are two tables:
+
+- Comet Alley (`index.html`): the original, one self-contained file.
+- Fossil Canyon (`canyon.html`): a second table that runs on `shared/engine.js`, `tables/canyon/sim.js`, `shared/shell.js` and `tables/canyon/art.js`.
+
+The home card of each page has a table picker above the Play button. Tap a table's name to go to it. The game remembers your choice on the phone and reopens on that table next time. The link back to Comet Alley is `index.html?table=comet`.
+
+To add a table:
+
+1. Write `tables/<id>/sim.js`. It builds the layout data and a rules object, and returns `makeEngine(def, rules)`.
+2. Write `tables/<id>/art.js`. It defines a TABLE object that follows the contract in `shared/shell.js`.
+3. Add a page `<id>.html` that loads them.
+4. Add a link for it in the `#pick` row of every page.
+
 ## Play
 
 - Touch the left or right half of the table to flip.
@@ -49,6 +65,24 @@ What to aim for:
 - Catch the mystery star when it appears. There are 16 surprises to find, including a secret run down the Rooftop Run lane the wrong way and the super skill shot.
 
 Your top scores and records are saved in the browser on your phone. Clearing Safari data clears them.
+
+## Fossil Canyon rules
+
+- Dig: knock down all three Rock Layers (300 each), then drop the ball in the Dig Pit. That finds one bone for 5,000 (an empty pit pays 500). The layers stand back up once the ball has left. Five bones (Tail, Legs, Ribs, Arms, Skull) finish the skeleton for 20,000 and light Stampede. The third bone also lights an extra ball, once a game.
+- Stampede: with it lit, the next Dig Pit capture starts it. It lasts 40 seconds with two more balls, a 20 second ball saver, and all scores tripled. Every hit on Old Rex is a super jackpot (10,000). Your bones go back to 0 when it starts.
+- Old Rex: the big skull in the middle. Each hit scores 500 and counts 1 toward waking him. A Tail Whip, a hit within 3 seconds of the upper flipper, scores 2,500 and counts 2. At 3 hits Rex Rampage starts: a second ball and a 15 second ball saver. The ramp and the loop pay a jackpot (5,000) and Old Rex pays a super jackpot (10,000). The next Rampage needs one more hit, up to 5.
+- Canyon Loop: the left lane with the Drill spinner (100 per spin). A ball that goes up it rides round the top and down the channel on the right, onto the upper flipper. Each loop scores 1,500. Every third loop starts Gold Rush: all scores doubled for 20 seconds.
+- Rope Bridge: the ramp on the right scores 1,000. Every second ramp raises the bonus multiplier, up to x5. It goes back to x1 on a new ball.
+- Expedition: make a ramp and a loop within 6 seconds of each other, in either order, for 3,000.
+- Ptero: a round target gliding under the top arc. A hit scores 750 and hands out an egg, then it is gone for 6 seconds. An egg is one of: 5,000 points, a 12 second ball saver, Gold Rush, the next Rock Layer falls, the kickback relit, or an extra ball (once a game).
+- DINO: the four lanes at the bottom (left outlane, left inlane, right inlane, right outlane) spell D, I, N, O. Each lane scores 250 and lights its letter. A new flipper press moves the lit letters one lane. Light all four for 2,000, a 10 second ball saver, a relit kickback, and the letters start over.
+- Kickback: the left outlane kicks a ball back up once. It is armed at the start of each ball.
+- Geyser: between the flippers. While it is lit (at the start of each ball) it blows one ball that falls down the middle back up into play, then goes out. It holds its fire while the ball saver is on. 14 spins of the Drill, or a DINO word, relight it.
+- Extra ball: lit by the third bone or an egg. The next Dig Pit capture collects it.
+- Skill shot: if the first thing a launched ball scores on, within 5 seconds, is a Boulder (pop bumper, 100) or the Ptero, you get 2,000.
+- Bonus: at the end of each ball, (bones x 1,000 + this ball's loops and ramps x 250 + DINO words x 500) x the bonus multiplier.
+- Multipliers: every score is multiplied by the bonus multiplier (x1 to x5), and again by x2 in multiball, x2 in Gold Rush and x3 in Stampede. Slings score 25 each.
+- Match: when the game ends, the two-digit match spins, as on Comet Alley.
 
 ## Put it on your iPhone home screen
 
