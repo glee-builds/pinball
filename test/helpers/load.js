@@ -45,4 +45,28 @@ function makeLoader(simSource) {
   };
 }
 
-module.exports = { readPage, extractSim, mulberry32, makeLoader };
+// Any repo file as text, path relative to the repo root.
+function readFile(rel) {
+  return fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
+}
+
+// Returns loadCanyon(seed): each call runs shared/engine.js then tables/canyon/sim.js in a
+// new empty vm context, seeds Math.random inside it with mulberry32(seed), and returns
+// makeSim(). The context of the latest call is kept in loadCanyon.context so a test can
+// stub Math.random there.
+function makeCanyonLoader() {
+  const engineSource = readFile('shared/engine.js');
+  const simSource = readFile('tables/canyon/sim.js');
+  function loadCanyon(seed) {
+    const ctx = vm.createContext({});
+    vm.runInContext(engineSource, ctx, { filename: 'shared/engine.js' });
+    vm.runInContext(simSource, ctx, { filename: 'tables/canyon/sim.js' });
+    ctx.__rand = mulberry32(seed);
+    vm.runInContext('Math.random = __rand;', ctx);
+    loadCanyon.context = ctx;
+    return vm.runInContext('makeSim()', ctx);
+  }
+  return loadCanyon;
+}
+
+module.exports = { readPage, extractSim, mulberry32, makeLoader, readFile, makeCanyonLoader };
