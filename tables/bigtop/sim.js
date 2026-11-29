@@ -126,39 +126,10 @@ function makeSim() {
     strikerDef = { lo: 0.55, hi: 0.85 },
     carDef = { x: 200, y: 178, r: 32, push: 1500, turn: 2.2 };
 
-  var segs = [];
-  function add(x1, y1, x2, y2, o) {
-    var s = { x1: x1, y1: y1, x2: x2, y2: y2 };
-    if (o) for (var k in o) s[k] = o[k];
-    segs.push(s);
-    return s;
-  }
-  add(10, 190, 10, 720); // left wall
-  add(390, 190, 390, 720); // right wall
-  add(360, 250, 360, 720); // shooter lane inner wall
-  add(360, 708, 390, 708, { e: 0.1 }); // plunger rest
-  var N = 28,
-    i;
-  for (i = 0; i < N; i++) {
-    var t0 = Math.PI + (Math.PI * i) / N,
-      t1 = Math.PI + (Math.PI * (i + 1)) / N;
-    add(200 + 190 * Math.cos(t0), 190 + 190 * Math.sin(t0), 200 + 190 * Math.cos(t1), 190 + 190 * Math.sin(t1), {
-      e: 0.5,
-      arc: true
-    });
-  }
-  add(36, 520, 36, 579); // left lane guide
-  add(334, 470, 334, 579); // right lane guide
-  add(36, 579, 116, 638, { e: 0.3 }); // inlane slopes
-  add(334, 579, 254, 638, { e: 0.3 });
-  add(60, 490, 60, 560);
-  add(60, 560, 105, 590);
-  add(60, 490, 105, 590, { kick: 430, id: 'sling' });
-  add(310, 490, 310, 560);
-  add(310, 560, 265, 590);
-  add(310, 490, 265, 590, { kick: 430, id: 'sling' });
-  var gl = Math.sqrt(25 * 25 + 30 * 30);
-  add(360, 250, 390, 225, { oneWay: true, nx: -25 / gl, ny: -30 / gl, e: 0.3, id: 'gate' }); // lane gate: up only
+  var sb = makeEngine.segBuilder(),
+    segs = sb.segs,
+    add = sb.add,
+    std = makeEngine.standardLower(add);
   // one-way roofs over the two outlanes: a ball coming down is sent out into play, the Safety Net fires up through them
   add(10, 385, 42, 425, { oneWay: true, nx: 0.7809, ny: -0.6247, e: 0.3, id: 'roof' });
   add(360, 385, 328, 425, { oneWay: true, nx: -0.7809, ny: -0.6247, e: 0.3, id: 'roof' });
@@ -187,10 +158,7 @@ function makeSim() {
       { kind: 'balloon', i: 2, x: 229, y: 326, r: 11, e: 0.6, off: false }
     ],
     ring = { kind: 'ring', x: 200, y: 264, r: 22, e: 0.5, pop: 380, off: true };
-  var flippers = [
-    { px: 122, py: 645, len: 46, side: 1, key: 0 },
-    { px: 248, py: 645, len: 46, side: -1, key: 1 }
-  ];
+  var flippers = std.flippers;
   var ramp = {
     i: 0,
     name: 'Trapeze',
@@ -260,12 +228,7 @@ function makeSim() {
     { id: 'top', i: 1, x0: 180, x1: 220, y: 106, dir: 1, t: 0 },
     { id: 'top', i: 2, x0: 220, x1: 260, y: 106, dir: 1, t: 0 }
   ];
-  var lanes = [
-    { id: 'lane', i: 0, x0: 10, x1: 36, y: 590, dir: 1, t: 0 },
-    { id: 'lane', i: 1, x0: 36, x1: 60, y: 560, dir: 1, t: 0 },
-    { id: 'lane', i: 2, x0: 310, x1: 334, y: 560, dir: 1, t: 0 },
-    { id: 'lane', i: 3, x0: 334, x1: 360, y: 590, dir: 1, t: 0 }
-  ];
+  var lanes = std.lanes;
   var turnstile = { id: 'turnstile', x: 50, y: 352, w: 34 };
   var carousel = { x: carDef.x, y: carDef.y, r: carDef.r, a: 0, av: carDef.turn };
   var net = { xl: 23, xr: 347, y1: 520, y2: 590 };
@@ -287,8 +250,7 @@ function makeSim() {
     return st.wiz ? 'wizard' : st.mb ? 'juggling' : 'none';
   }
   function saver(t) {
-    if (st.save < t) st.save = t;
-    st.saveUsed = false;
+    makeEngine.saver(st, t);
   }
   function spotStart() {
     var was = st.spot > 0;

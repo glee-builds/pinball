@@ -211,7 +211,7 @@ body.home .score,body.home .meta,body.home #hud{visibility:hidden}
     </ul>
     <p class="sum" id="sum" hidden></p>
     <div class="recs" id="recs" hidden></div>
-    <nav class="pick cv-only" id="pick" aria-label="Tiny Tables: choose a table"><span>Table</span><a data-table="comet" href="index.html?table=comet" aria-current="true">Comet Alley</a><a data-table="canyon" href="canyon.html">Fossil Canyon</a><a data-table="bigtop" href="bigtop.html">Big Top</a></nav>
+    <nav class="pick cv-only" id="pick" aria-label="Tiny Tables: choose a table"></nav>
     <button class="go" id="go" type="button">Play</button>
     <div class="links cv-only" id="links">
       <button class="lnk" id="howBtn" type="button" aria-expanded="false">How to play</button>
@@ -2788,15 +2788,18 @@ function makeSim() {
 }
 </script>
 
+<script src="shared/tables.js"></script>
 <script>
 (function () {
   try {
     var tbl = localStorage.getItem('pinballTable');
-    if ((tbl === 'canyon' || tbl === 'bigtop') && !/(^|[?&])table=comet(&|$)/.test(location.search)) {
-      location.replace(tbl + '.html');
+    var other = tbl !== 'comet' && findPinTable(tbl);
+    if (other && !/(^|[?&])table=comet(&|$)/.test(location.search)) {
+      location.replace(other.href);
       return;
     }
   } catch (e) {}
+  if (typeof renderPick === 'function') renderPick(document.getElementById('pick'), 'comet'); // the game still runs if shared/tables.js did not load
   var sim = makeSim(),
     W = sim.W,
     H = sim.H;
@@ -3224,11 +3227,6 @@ function makeSim() {
       wake();
       beep(660, 0.08, 'square', 0.07);
     }
-  });
-  el('pick').addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('a[data-table]');
-    if (!a) return;
-    try { localStorage.setItem('pinballTable', a.dataset.table); } catch (err) {}
   });
   el('rld').addEventListener('click', function () {
     if (!sim.st.over && !confirm('Reload the game? The current game will end. Your records are kept.'))

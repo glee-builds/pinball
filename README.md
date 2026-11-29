@@ -14,12 +14,19 @@ There are three tables:
 
 The home card of each page has a table picker above the Play button. Tap a table's name to go to it. The game remembers your choice on the phone and reopens on that table next time (the home-screen icon always opens `index.html`, which forwards to the table you played last). The link back to Comet Alley is `index.html?table=comet`.
 
+Shared files:
+
+- `shared/tables.js` is the list of tables (`PIN_TABLES`) and builds the table picker on every home card (`renderPick`). Every page loads it first.
+- `shared/shell.css` is the look of the shell pages. Each page sets its own colours in a short inline `:root` block and links this file.
+- `shared/engine.js`, `shared/shell.js` and `shared/artkit.js` are the engine, the page code and the drawing helpers.
+
 To add a table:
 
-1. Write `tables/<id>/sim.js`. It builds the layout data and a rules object, and returns `makeEngine(def, rules)`.
+1. Write `tables/<id>/sim.js`. It builds the layout data and a rules object, and returns `makeEngine(def, rules)`. Start the layout with `var sb = makeEngine.segBuilder(), segs = sb.segs, add = sb.add, std = makeEngine.standardLower(add);`. That adds the walls, shooter lane, top arc, lane guides, slings and lane gate that every table shares, and `std.flippers` and `std.lanes` give the lower flippers and the four bottom lanes. Add the table's own segments after it. In the rules, `makeEngine.saver(st, t)` extends the ball saver.
 2. Write `tables/<id>/art.js`. It defines a TABLE object that follows the contract in `shared/shell.js`. Bind the helpers you need from `PinArt` (`shared/artkit.js`) at the top of its closure.
-3. Add a page `<id>.html` that loads them, with `shared/artkit.js` before the table's `art.js`.
-4. Add a link for it in the `#pick` row of every page.
+3. Add one entry to `PIN_TABLES` in `shared/tables.js`: `id`, `title` and `href` (`<id>.html`). The picker on every page picks it up.
+4. Copy `bigtop.html` to `<id>.html`. Change the title, the `:root` colours, the text on the home card, the script names and the art object in `PinShell.start`.
+5. Run `node --test "test/*.test.js"` and `node test/smoke.mjs`. Add the new page to the lists at the end of `test/smoke.mjs`.
 
 ## Play
 
@@ -130,9 +137,9 @@ By default it plays 40 seeded games with random flipper input and fails if a bal
 
 ## How the code is laid out
 
-- `index.html` holds everything.
+- `index.html` holds the game for Comet Alley. It also loads `shared/tables.js` for the table list and the picker.
 - `<script id="sim">` is the physics and rules, with no page access, so the test can run it in Node.
 - Award sizes live in one table, `sim.awards`. The display reads its text from it, and the numbers in this README must match it.
 - The second script handles touch input, drawing, sound, records, and the start and game-over card. The table is a 2D canvas tilted with CSS, with raised parts faked by shifting them up the table over a soft shadow.
 
-Rules for changes: keep it one file, keep the sim free of page access, and do not add a service worker or web app manifest.
+Rules for changes: keep Comet Alley in one file (plus `shared/tables.js`), keep the sim free of page access, and do not add a service worker or web app manifest.

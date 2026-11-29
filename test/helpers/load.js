@@ -74,4 +74,59 @@ function makeCanyonLoader() {
   return makeTableLoader('canyon');
 }
 
-module.exports = { readPage, extractSim, mulberry32, makeLoader, readFile, makeCanyonLoader, makeTableLoader };
+// Runs shared/tables.js in a vm context with a tiny fake DOM and returns { ctx, store, tables, render }.
+// render(currentId) builds the picker in a fresh fake <nav> and returns it: nav.outerHTML is the markup,
+// nav.click(target) sends a click to the nav, store holds what the click saved to localStorage.
+function loadTables() {
+  function el(tag) {
+    const e = {
+      tagName: tag.toUpperCase(), attrs: [], children: [], parentNode: null, text: '', handlers: [],
+      setAttribute(k, v) {
+        const at = e.attrs.find((a) => a[0] === k);
+        if (at) at[1] = String(v); else e.attrs.push([k, String(v)]);
+      },
+      appendChild(c) { c.parentNode = e; e.children.push(c); return c; },
+      removeChild(c) { e.children.splice(e.children.indexOf(c), 1); c.parentNode = null; return c; },
+      get firstChild() { return e.children[0] || null; },
+      set textContent(v) { e.text = String(v); },
+      addEventListener(type, fn) { e.handlers.push([type, fn]); },
+      get dataset() {
+        const d = {};
+        e.attrs.forEach((a) => { if (a[0].indexOf('data-') === 0) d[a[0].slice(5)] = a[1]; });
+        return d;
+      },
+      get outerHTML() {
+        const t = tag.toLowerCase();
+        return '<' + t + e.attrs.map((a) => ' ' + a[0] + '="' + a[1] + '"').join('') + '>' +
+          e.text + e.children.map((c) => c.outerHTML).join('') + '</' + t + '>';
+      },
+      click(target) {
+        e.handlers.forEach((h) => { if (h[0] === 'click') h[1]({ target: target }); });
+      }
+    };
+    return e;
+  }
+  const store = {};
+  const ctx = vm.createContext({
+    document: { createElement: el },
+    localStorage: { setItem(k, v) { store[k] = String(v); }, getItem(k) { return k in store ? store[k] : null; } }
+  });
+  vm.runInContext(readFile('shared/tables.js'), ctx, { filename: 'shared/tables.js' });
+  return {
+    ctx: ctx,
+    store: store,
+    tables: vm.runInContext('PIN_TABLES', ctx),
+    render(currentId) {
+      const nav = el('nav');
+      nav.setAttribute('class', 'pick cv-only');
+      nav.setAttribute('id', 'pick');
+      nav.setAttribute('aria-label', 'Tiny Tables: choose a table');
+      ctx.__nav = nav;
+      ctx.__cur = currentId;
+      vm.runInContext('renderPick(__nav, __cur)', ctx);
+      return nav;
+    }
+  };
+}
+
+module.exports = { loadTables, readPage, extractSim, mulberry32, makeLoader, readFile, makeCanyonLoader, makeTableLoader };
