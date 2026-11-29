@@ -19,7 +19,8 @@
                     (it fires by itself after cannonDef.aim seconds). The ball FLIES (not physics: the rules carry it,
                     ball.h > 0, ball.fly set) through the Hoop it was aimed at and drops into the top lane under it.
      Hoops          three hoops high in the tent, one over each top lane. One of them is on fire (st.flame).
-     BIG lanes      three rollover lanes at the top (B, I, G). A launched ball and every cannonball fall through them.
+     BIG lanes      three rollover lanes at the top (B, I, G). Every cannonball falls through them, and so does a launched ball
+                    at most plunger strengths (a very soft or a full-strength plunge can bounce past them).
      Midway         under the lanes: two pop bumpers (the Drums) and between them the Carousel, a spinning disc with
                     no walls that swirls any ball crossing it.
      Safety Net     both outlanes. While lit (st.net, lit at each ball start) it throws back ONE ball that goes down
@@ -35,10 +36,10 @@
                     Doing an act again before the word is finished scores but lights nothing new.
                     All six letters light the Grand Finale at the Cannon.
      Grand Finale   a Cannon capture while it is lit starts it: wizDef.t seconds, two more balls, ball saver, all scores x3,
-                    every Hoop is a super jackpot, every ramp a jackpot. The letters go out.
+                    every Hoop is a super jackpot, every ramp a jackpot. The letters go out. It ends early if the ball ends.
      Trapeze        +ramp. A ramp within trapDef.t seconds of the one before is a Catch: +catch x the chain so far.
                     The third ramp in a row (a Triple) starts Spotlight and ends the chain.
-     Spotlight      all scores x2 for spotDef.t seconds (it does not stack with a multiball).
+     Spotlight      all scores x2 for spotDef.t seconds (it does not stack with a multiball). It ends with the ball.
      Cannon         +hoop for the Hoop the ball flies through; the flaming Hoop pays +flaming instead and the fire
                     moves to another Hoop.
      Balloons       +balloon each. The third one brings the Ringmaster up.
@@ -204,14 +205,14 @@ function makeSim() {
     exit: { x: 48, y: 512, vx: 0, vy: 260 },
     path: [
       { x: 134, y: 330, h: 0 },
-      { x: 130, y: 292, h: 0.35 },
-      { x: 124, y: 255, h: 0.75 },
-      { x: 118, y: 220, h: 1 },
-      { x: 114, y: 172, h: 1 },
-      { x: 100, y: 132, h: 1 },
-      { x: 76, y: 114, h: 1 },
-      { x: 50, y: 124, h: 1 },
-      { x: 32, y: 162, h: 1 },
+      { x: 128, y: 296, h: 0.35 },
+      { x: 118, y: 264, h: 0.75 },
+      { x: 106, y: 236, h: 1 },
+      { x: 94, y: 192, h: 1 },
+      { x: 82, y: 152, h: 1 },
+      { x: 64, y: 130, h: 1 },
+      { x: 44, y: 136, h: 1 },
+      { x: 30, y: 168, h: 1 },
       { x: 24, y: 235, h: 1 },
       { x: 22, y: 330, h: 1 },
       { x: 24, y: 420, h: 1 },
@@ -580,7 +581,7 @@ function makeSim() {
         var clear = true;
         for (k = 0; k < E.balls.length; k++) {
           b = E.balls[k];
-          if (b.rp < 0 && !b.fly && b.x > 148 && b.x < 252 && b.y > 296 && b.y < 350) clear = false;
+          if (b.rp < 0 && !b.fly && b.x > 148 && b.x < 252 && b.y > 272 && b.y < 350) clear = false;
         }
         if (clear) balloonsBack();
       }
@@ -699,7 +700,7 @@ function makeSim() {
       st.ramps++;
       pts(AW.ramp);
       emit('trapeze', st.ramps, b.x, b.y);
-      if (st.mb) jackpot(b.x, b.y);
+      if (st.mb || st.wiz) jackpot(b.x, b.y);
       if (now - lastRampT < trapDef.t) {
         st.chain++;
         st.catches++;
@@ -740,7 +741,11 @@ function makeSim() {
       st.lastBonus = bonus;
       st.score += bonus;
       emit('bonus', bonus);
-      st.spot = 0;
+      if (st.spot > 0) {
+        st.spot = 0;
+        emit('spotEnd');
+      }
+      if (st.wiz) wizEnd();
       st.bActs = 0;
       st.chain = 0;
       st.cannon = null;

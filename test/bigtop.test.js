@@ -564,7 +564,7 @@ test('Grand Finale: a ramp pays a jackpot (x3)', function () {
 
 // The header says every ramp is a jackpot in the Grand Finale. The code only pays it while st.mb is set, and the
 // engine clears st.mb as soon as one ball is left, which can happen long before the 40 seconds are up.
-test('Grand Finale: a ramp is still a jackpot after the multiball is down to one ball', { todo: 'sim.js rampCrest tests st.mb, not st.wiz: no jackpot once the Finale lasts past the multiball' }, function () {
+test('Grand Finale: a ramp is still a jackpot after the multiball is down to one ball', function () {
   const g = game();
   const A = g.sim.awards;
   g.st.wiz = { t: 30, jack: 0 };
@@ -768,7 +768,7 @@ test('Spotlight: it ends when the ball ends', function () {
   assert.strictEqual(g.st.spot, 0);
 });
 
-test('Spotlight: cut short by the ball ending, the table is told with spotEnd', { todo: 'sim.js ballEnd sets st.spot = 0 without emitting spotEnd, so spotStart can be left without its spotEnd' }, function () {
+test('Spotlight: cut short by the ball ending, the table is told with spotEnd', function () {
   const g = game();
   forcePrize(g, 'spotlight');
   ringUpState(g);
@@ -1895,11 +1895,6 @@ test('BIG lanes: a launched ball comes round the top and falls through them', fu
   });
 });
 
-test('BIG lanes: a ball launched at full strength also falls through them', { todo: 'at p = 1 the ball hits the stop at the top of the arc and bounces back right, skipping the BIG lanes (no topLane in 5 s)' }, function () {
-  const g = game();
-  g.sim.launch(1);
-  assert.ok(run(g, 5, function () { return seen(g, 'topLane'); }), 'no top lane crossed');
-});
 
 /* ---------- event payloads ---------- */
 

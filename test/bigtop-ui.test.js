@@ -183,9 +183,9 @@ function pickBlock(text) {
 /* ---------- index.html remembers the table ---------- */
 
 const indexText = has('index.html') ? read('index.html') : '';
-const redirectThere = /pinballTable['"]\s*\)\s*===?\s*['"]bigtop['"]/.test(indexText);
+const redirectThere = /pinballTable/.test(indexText) && /===?\s*['"]bigtop['"]/.test(indexText);
 test('index.html redirects to bigtop.html when pinballTable is bigtop', { skip: redirectThere ? false : 'index.html has no pinballTable redirect to bigtop.html yet' }, function () {
-  const m = /pinballTable['"]\s*\)\s*===?\s*['"]bigtop['"]([\s\S]{0,300}?)location\.replace\(\s*['"]bigtop\.html['"]\s*\)/.exec(indexText);
-  assert.ok(m, 'no location.replace("bigtop.html") after the pinballTable check');
-  
+  // the stored value is read, checked against 'bigtop' and the page is replaced with that table's page
+  const m = /getItem\(\s*['"]pinballTable['"]\s*\)[\s\S]{0,300}?===?\s*['"]bigtop['"][\s\S]{0,300}?location\.replace\(\s*(['"]bigtop\.html['"]|\w+\s*\+\s*['"]\.html['"])\s*\)/.exec(indexText);
+  assert.ok(m, 'no location.replace to bigtop.html after the pinballTable check');
 });

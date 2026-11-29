@@ -1180,7 +1180,7 @@ var BigTopArt = (function () {
       i;
     label(g, 'TRAPEZE', (r.ex0 + r.ex1) / 2, r.ey + 34, 10);
     arrow(g, (r.ex0 + r.ex1) / 2, r.ey + 58, -1.5708, 20, 7, C.pink, INK);
-    label(g, 'JUGGLER', 55, 392, 10);
+    label(g, 'JUGGLER', 70, 398, 10);
     arrow(g, 55, 414, -1.5708, 20, 7, C.teal, INK);
     label(g, 'CANNON', 287, 368, 10);
     label(g, 'BALLOONS', 200, 350, 9);
