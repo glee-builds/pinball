@@ -239,6 +239,49 @@ async function redirect() {
   }
 }
 
+// Saved records are read at startup. A bad save (hand-edited, from an old build, half written) must never stop the
+// game starting or put markup on the page, and a healthy save must come back exactly as it was written.
+async function badSaves(file, query, key, healthy) {
+  const browser = await chromium.launch();
+  try {
+    const bad = [
+      '{"top":[null],"games":1}',
+      '{"top":[{"s":"<img src=x onerror=window.__xss=1>","d":"x"}],"games":2}',
+      '{"top":"nope","games":"x","stats":[],"found":7}',
+      'not json',
+    ];
+    const saves = bad.map((v) => ({ v, good: false })).concat([{ v: JSON.stringify(healthy), good: true }]);
+    for (const { v, good } of saves) {
+      const context = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+      await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
+      // pinballTable is cleared so the home redirect cannot move the test off the page under test
+      await context.addInitScript(([k, val]) => {
+        try { localStorage.removeItem('pinballTable'); localStorage.setItem(k, val); } catch (e) {}
+      }, [key, v]);
+      const page = await context.newPage();
+      const tag = `assertion (${file} bad save ${v.slice(0, 40)}): `;
+      page.on('pageerror', (e) => errors.push(tag + 'pageerror: ' + (e.stack || e.message || e)));
+      await page.goto(pathToFileURL(path.join(root, file)).href + query);
+      await sleep(500);
+      if (!(await page.locator('#go').isVisible())) errors.push(tag + 'the start button is not showing');
+      await page.click('#go');
+      await sleep(200);
+      if (await page.locator('#card').isVisible()) errors.push(tag + 'the game did not start');
+      if ((await page.evaluate(() => window.__xss)) !== undefined) errors.push(tag + 'stored text ran as script');
+      if (good) {
+        const top = healthy.top[0].s;
+        const want = await page.evaluate((n) => n.toLocaleString(), top);
+        const shown = await page.locator('#best').innerText();
+        if (shown !== want) errors.push(tag + `best should show ${want}, shows ${shown}`);
+      }
+      await context.close();
+    }
+    console.log(`${file}: ${bad.length} bad saves and one healthy save ok`);
+  } finally {
+    await browser.close();
+  }
+}
+
 await run('index.html', { globals: ['makeSim'] });
 await lostLift('index.html');
 for (const [file, art] of [['canyon.html', 'CanyonArt'], ['bigtop.html', 'BigTopArt']]) {
@@ -253,6 +296,16 @@ for (const file of ['index.html', 'canyon.html', 'bigtop.html']) {
   if (fs.existsSync(path.join(root, file))) await picker(file);
 }
 await redirect();
+await badSaves('index.html', '?table=comet', 'cometAlleyRecords', {
+  top: [{ s: 91230, d: '11/29/26' }, { s: 40500, d: 'earlier' }], combo: 6, mult: 3, mbs: 2, bw: 1, longest: 245, games: 7,
+  bumps: 912, mc: 2, ls: 1, sj: 0, ch: 4, nc: 3, mw: 0, vd: 2, ss: 1, found: { a: 1 },
+});
+await badSaves('canyon.html', '', 'fossilCanyonRecords', {
+  top: [{ s: 55120, d: '11/29/26' }, { s: 1200, d: '11/28/26' }], games: 3, stats: { bones: 12, loops: 2 },
+});
+await badSaves('bigtop.html', '', 'bigTopRecords', {
+  top: [{ s: 73000, d: '11/29/26' }], games: 2, stats: { acts: 3 },
+});
 
 if (errors.length) {
   console.error('SMOKE TEST FAILED:\n' + errors.join('\n'));

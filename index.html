@@ -3017,7 +3017,8 @@ function makeSim() {
     wizard: 'LAST STAND',
     superskill: 'SUPER SKILL SHOT'
   };
-  var rec = {
+  function blankRec() {
+    return {
       top: [],
       combo: 0,
       mult: 1,
@@ -3035,14 +3036,41 @@ function makeSim() {
       vd: 0,
       ss: 0,
       found: {}
-    },
+    };
+  }
+  // keep only what the game itself could have saved; anything else falls back to the default
+  function cleanRec(raw) {
+    var out = blankRec(),
+      k,
+      v,
+      i,
+      t,
+      s;
+    for (k in out) {
+      v = raw[k];
+      if (k === 'top' || k === 'found' || (typeof v !== 'number' && typeof v !== 'string')) continue;
+      v = Number(v);
+      if (isFinite(v) && v >= 0) out[k] = v;
+    }
+    if (Array.isArray(raw.top))
+      for (i = 0; i < raw.top.length; i++) {
+        t = raw.top[i];
+        s = t && typeof t === 'object' ? Number(t.s) : 0;
+        if (isFinite(s) && s > 0) out.top.push({ s: s, d: String(t.d === undefined || t.d === null ? '' : t.d).slice(0, 12) });
+      }
+    out.top.sort(function (a, b) {
+      return b.s - a.s;
+    });
+    out.top = out.top.slice(0, 5);
+    if (raw.found && typeof raw.found === 'object' && !Array.isArray(raw.found)) out.found = raw.found;
+    return out;
+  }
+  var rec = blankRec(),
     found = {};
   try {
     var raw = JSON.parse(localStorage.getItem('cometAlleyRecords') || 'null');
     if (raw && typeof raw === 'object') {
-      for (var rk in rec) if (raw[rk] !== undefined && raw[rk] !== null) rec[rk] = raw[rk];
-      if (!Array.isArray(rec.top)) rec.top = [];
-      if (typeof rec.found !== 'object') rec.found = {};
+      rec = cleanRec(raw);
     } else {
       var old = parseInt(localStorage.getItem('cometAlleyBest') || '0', 10) || 0;
       if (old > 0) rec.top = [{ s: old, d: 'earlier' }];
@@ -3054,7 +3082,7 @@ function makeSim() {
     } catch (e) {}
   }
   function bestScore() {
-    return rec.top.length ? rec.top[0].s : 0;
+    return rec.top.length ? Number(rec.top[0].s) || 0 : 0;
   }
   function clock(n) {
     n = Math.round(n);
@@ -9137,15 +9165,24 @@ function makeSim() {
     }
   }
 
-  if (rec.games > 0 || rec.top.length) {
-    renderRecs();
-    el('recs').hidden = true;
-    el('recBtn').hidden = false;
-    if (bestScore() > 0) {
-      el('cardText').hidden = true;
-      el('homeBest').hidden = false;
-      el('homeBest').innerHTML = 'Your best: <b>' + bestScore().toLocaleString() + '</b>';
+  // a display problem with the saved records must never stop the game starting; the saved data is left alone
+  try {
+    if (rec.games > 0 || rec.top.length) {
+      renderRecs();
+      el('recs').hidden = true;
+      el('recBtn').hidden = false;
+      if (bestScore() > 0) {
+        el('cardText').hidden = true;
+        el('homeBest').hidden = false;
+        el('homeBest').innerHTML = 'Your best: <b>' + bestScore().toLocaleString() + '</b>';
+      }
     }
+  } catch (e) {
+    rec = blankRec();
+    el('recs').hidden = true;
+    el('recBtn').hidden = true;
+    el('cardText').hidden = false;
+    el('homeBest').hidden = true;
   }
 
   resize();

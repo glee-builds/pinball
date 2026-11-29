@@ -211,14 +211,33 @@ var PinShell = (function () {
     }
 
     /* ---------- records ---------- */
-    var rec = { top: [], games: 0, stats: {} };
+    function blankRec() {
+      return { top: [], games: 0, stats: {} };
+    }
+    // keep only what the game itself could have saved; anything else falls back to the default
+    function cleanRec(raw) {
+      var out = blankRec(),
+        i,
+        t,
+        s,
+        g = Number(raw.games);
+      for (i = 0; Array.isArray(raw.top) && i < raw.top.length; i++) {
+        t = raw.top[i];
+        s = t && typeof t === 'object' ? Number(t.s) : 0;
+        if (isFinite(s) && s > 0) out.top.push({ s: s, d: String(t.d === undefined || t.d === null ? '' : t.d).slice(0, 12) });
+      }
+      out.top.sort(function (a, b) {
+        return b.s - a.s;
+      });
+      out.top = out.top.slice(0, 5);
+      if (isFinite(g) && g >= 0) out.games = g;
+      if (raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats)) out.stats = raw.stats;
+      return out;
+    }
+    var rec = blankRec();
     try {
       var raw = JSON.parse(localStorage.getItem(table.recKey) || 'null');
-      if (raw && typeof raw === 'object') {
-        if (Array.isArray(raw.top)) rec.top = raw.top;
-        rec.games = Number(raw.games) || 0;
-        if (raw.stats && typeof raw.stats === 'object') rec.stats = raw.stats;
-      }
+      if (raw && typeof raw === 'object') rec = cleanRec(raw);
     } catch (e) {}
     function saveRec() {
       try {
@@ -719,15 +738,24 @@ var PinShell = (function () {
       shake: shake,
       charge: chargeNow
     });
-    if (rec.games > 0 || rec.top.length) {
-      renderRecs();
-      el('recs').hidden = true;
-      el('recBtn').hidden = false;
-      if (bestScore() > 0) {
-        el('cardText').hidden = true;
-        el('homeBest').hidden = false;
-        el('homeBest').innerHTML = 'Your best: <b>' + bestScore().toLocaleString() + '</b>';
+    // a display problem with the saved records must never stop the game starting; the saved data is left alone
+    try {
+      if (rec.games > 0 || rec.top.length) {
+        renderRecs();
+        el('recs').hidden = true;
+        el('recBtn').hidden = false;
+        if (bestScore() > 0) {
+          el('cardText').hidden = true;
+          el('homeBest').hidden = false;
+          el('homeBest').innerHTML = 'Your best: <b>' + bestScore().toLocaleString() + '</b>';
+        }
       }
+    } catch (e) {
+      rec = blankRec();
+      el('recs').hidden = true;
+      el('recBtn').hidden = true;
+      el('cardText').hidden = false;
+      el('homeBest').hidden = true;
     }
     el('best').textContent = bestScore().toLocaleString();
     resize();
