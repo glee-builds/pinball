@@ -87,7 +87,7 @@ function emitted() {
   });
   return names;
 }
-const KEY = /^ {4}(\w+): function \(e\) \{$/gm;
+const KEY = /^ {4,6}(\w+): function \(e\) \{$/gm;
 function keysOf(block) {
   const out = [];
   let m;
@@ -97,8 +97,8 @@ function keysOf(block) {
 }
 function genericKeys() {
   const start = shellText.indexOf('var GENERIC = {\n') + 'var GENERIC = {\n'.length;
-  const end = shellText.indexOf('\n  };', start);
-  assert.ok(end > start, 'the GENERIC table has no closing "  };"');
+  const end = shellText.indexOf('\n    };', start);
+  assert.ok(end > start, 'the GENERIC table has no closing "    };"');
   return keysOf(shellText.slice(start, end));
 }
 function artKeys() {
