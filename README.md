@@ -1,6 +1,6 @@
-# Comet Alley Pinball
+# Flipper Hall
 
-A one-table pinball game for iPhone Safari. One HTML file, no build step, no accounts.
+A pinball collection for iPhone Safari: two tables, Comet Alley and Fossil Canyon. Plain HTML and JavaScript, no build step, no accounts. One home-screen icon (`apple-touch-icon.png`) opens whichever table was played last.
 
 Play: https://glee-builds.github.io/pinball/
 
