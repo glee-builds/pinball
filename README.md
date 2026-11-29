@@ -1,17 +1,18 @@
 # Tiny Tables
 
-A pinball collection for iPhone Safari: two tables, Comet Alley and Fossil Canyon. Plain HTML and JavaScript, no build step, no accounts. One home-screen icon (`apple-touch-icon.png`) opens whichever table was played last.
+A pinball collection for iPhone Safari: three tables, Comet Alley, Fossil Canyon and Big Top. Plain HTML and JavaScript, no build step, no accounts. One home-screen icon (`apple-touch-icon.png`) opens whichever table was played last.
 
 Play: https://glee-builds.github.io/pinball/
 
 ## Tables
 
-There are two tables:
+There are three tables:
 
 - Comet Alley (`index.html`): the original, one self-contained file.
 - Fossil Canyon (`canyon.html`): a second table that runs on `shared/engine.js`, `tables/canyon/sim.js`, `shared/shell.js` and `tables/canyon/art.js`.
+- Big Top (`bigtop.html`): a third table, a bright daytime circus, on the same shared engine and shell, with `tables/bigtop/sim.js` and `tables/bigtop/art.js`.
 
-The home card of each page has a table picker above the Play button. Tap a table's name to go to it. The game remembers your choice on the phone and reopens on that table next time. The link back to Comet Alley is `index.html?table=comet`.
+The home card of each page has a table picker above the Play button. Tap a table's name to go to it. The game remembers your choice on the phone and reopens on that table next time (the home-screen icon always opens `index.html`, which forwards to the table you played last). The link back to Comet Alley is `index.html?table=comet`.
 
 To add a table:
 
@@ -82,6 +83,26 @@ Your top scores and records are saved in the browser on your phone. Clearing Saf
 - Skill shot: if the first thing a launched ball scores on, within 5 seconds, is a Boulder (pop bumper, 100) or the Ptero, you get 2,000.
 - Bonus: at the end of each ball, (bones x 1,000 + this ball's loops and ramps x 250 + DINO words x 500) x the bonus multiplier.
 - Multipliers: every score is multiplied by the bonus multiplier (x1 to x5), and again by x2 in multiball, x2 in Gold Rush and x3 in Stampede. Slings score 25 each.
+- Match: when the game ends, the two-digit match spins, as on Comet Alley.
+
+## Big Top rules
+
+- CIRCUS: six acts, one letter each. Fire a ball through the flaming Hoop (C), light all of B, I and G (I), beat the Ringmaster (R), make a Catch on the Trapeze (C), pop the third Balloon (U), lock a ball at the Juggler (S). Each new letter pays 1,000 x the number of letters lit so far. Doing an act again before the word is finished scores but lights nothing new. The sixth letter pays 10,000 and lights the Grand Finale.
+- Grand Finale: with it lit, the next Cannon capture starts it. It lasts 40 seconds with two more balls, a 20 second ball saver, and all scores tripled. Every Hoop is a super jackpot (7,500) and every Trapeze ride a jackpot (3,000). The letters go out when it starts.
+- Cannon and Hoops: the scoop right of centre. A ball that drops in is loaded, and the barrel sweeps across the three Hoops. Tap either flipper side to fire it, or it fires by itself after 2.6 seconds. The ball flies through the Hoop it was aimed at and drops into the top lane under it. A Hoop scores 1,500. One Hoop is on fire: it pays 4,000 instead, lights the C act, and the fire moves to another Hoop.
+- Balloons: three round targets in the middle. Each pop scores 300 and the balloon stays gone. The third one lights the U act and brings out the Ringmaster.
+- Ringmaster: while he is up, each hit scores 750. Three hits beat him: 5,000, the R act and a spin of the Prize Wheel. Then he goes down and the Balloons come back.
+- Prize Wheel: spins when the Ringmaster is beaten. It gives one of: 5,000 points, a 12 second ball saver, Spotlight, a Juggler lock, the Safety Net relit, or an extra ball (once a game).
+- Juggler: the lane on the far left, with the Turnstile spinner (100 per spin). Each capture locks a ball (the ball is kicked back out) for 1,500 x the locks so far and lights the S act. The third lock starts the Juggling Act: two more balls and a 15 second ball saver, and every Trapeze ride and Hoop pays a jackpot (3,000). The locks go back to 0.
+- Trapeze: the ramp left of centre scores 1,000. A ride within 8 seconds of the one before is a Catch: 1,500 x the chain so far (1,500, then 3,000) and the C act. The third ride in a row (a Triple) starts Spotlight and ends the chain. The Trapeze comes down the left wall to the left inlane.
+- Spotlight: all scores doubled for 20 seconds. It does not stack with a multiball.
+- BIG lanes: the three lanes at the top. Each rolls for 250 and lights its letter, and a new flipper press moves the lit letters one lane. B, I and G all lit pays 2,500, lights the I act, raises the bonus multiplier by 1 (up to x5, back to x1 on a new ball) and relights the Safety Net. Every launched ball and every cannonball falls through these lanes.
+- Midway: two pop bumpers, the Drums (100 each), and between them the Carousel, a spinning disc with no walls. A ball that rides it scores 250 (at most once a second). Slings score 25 each.
+- Safety Net: it is lit at the start of each ball. It throws back one ball that goes down either outlane, then goes out. On the left it throws the ball up into the Juggler's mouth. The Prize Wheel or a BIG relights it.
+- High Striker: the strength tester beside the shooter lane. The plunger is its hammer. Let go while the puck is in the bell band (55 to 85 percent of full power) for 3,000. Not in a multiball.
+- Extra ball: lit by the third BIG of a game or by the Prize Wheel, once. The next Juggler capture collects it.
+- Bonus: at the end of each ball, (CIRCUS letters lit x 500 + this ball's acts x 300 + BIGs x 500) x the bonus multiplier.
+- Multipliers: every score is multiplied by the bonus multiplier (x1 to x5), and again by x3 in the Grand Finale, otherwise by x2 in a multiball or in Spotlight. These do not stack: the best one applies.
 - Match: when the game ends, the two-digit match spins, as on Comet Alley.
 
 ## Put it on your iPhone home screen
