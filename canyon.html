@@ -29,9 +29,12 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
+/* the page never moves: no scroll, no rubber-band bounce, no pull. Only the two lists on the card scroll. */
+html{overflow:hidden;overscroll-behavior:none;touch-action:none}
 body{
   background:var(--felt-deep);color:var(--cream);font-family:var(--font-body);
   display:flex;flex-direction:column;overflow:hidden;
+  position:fixed;inset:0;width:100%;touch-action:none;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
   overscroll-behavior:none;
   padding-bottom:env(safe-area-inset-bottom,0px); /* keep the flippers above the home bar */
@@ -63,7 +66,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 #c{inset:auto;width:auto;height:auto;transform-origin:50% 100%;pointer-events:none}
 #pad{position:absolute;inset:0;touch-action:none}
 .back{background:var(--felt-deep);position:absolute;left:0;right:0;top:0;height:90px;overflow:hidden;pointer-events:none}
-#hud{position:static;order:4;flex:0 0 100%;width:100%;height:30px;touch-action:auto}
+#hud{position:static;order:4;flex:0 0 100%;width:100%;height:30px}
 .card{
   position:absolute;left:50%;top:calc(var(--dh,0px) + (100% - var(--dh,0px))/2);transform:translate(-50%,-50%);
   width:min(334px,calc(100% - 28px));max-height:calc(100% - var(--dh,0px) - 10px);overflow:hidden;padding:14px 14px 12px;text-align:center;
@@ -124,7 +127,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
   font:700 16px var(--font-body);letter-spacing:.2em;color:var(--cream);text-shadow:1px 1px 0 #2a1a12;
 }
 .subt b{font:700 13px var(--font-body);letter-spacing:.1em;color:#2a1a12;background:var(--yel);border:2px solid #2a1a12;padding:0 6px;text-shadow:none;transform:rotate(-2deg)}
-#splash{position:static;display:block;width:100%;height:118px;border-bottom:4px solid #2a1a12;touch-action:auto}
+#splash{position:static;display:block;width:100%;height:118px;border-bottom:4px solid #2a1a12}
 .tag{
   position:relative;margin:-14px 12px 0;padding:3px 8px;align-self:center;background:var(--yel);border:3px solid #2a1a12;box-shadow:3px 3px 0 #2a1a12;transform:rotate(-1.2deg);
   font:700 15px/1.1 var(--font-body);letter-spacing:.04em;text-transform:uppercase;color:#2a1a12;z-index:2;
