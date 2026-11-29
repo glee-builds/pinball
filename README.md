@@ -22,7 +22,7 @@ Shared files:
 
 To add a table:
 
-1. Write `tables/<id>/sim.js`. It builds the layout data and a rules object, and returns `makeEngine(def, rules)`.
+1. Write `tables/<id>/sim.js`. It builds the layout data and a rules object, and returns `makeEngine(def, rules)`. Start the layout with `var sb = makeEngine.segBuilder(), segs = sb.segs, add = sb.add, std = makeEngine.standardLower(add);`. That adds the walls, shooter lane, top arc, lane guides, slings and lane gate that every table shares, and `std.flippers` and `std.lanes` give the lower flippers and the four bottom lanes. Add the table's own segments after it. In the rules, `makeEngine.saver(st, t)` extends the ball saver.
 2. Write `tables/<id>/art.js`. It defines a TABLE object that follows the contract in `shared/shell.js`. Bind the helpers you need from `PinArt` (`shared/artkit.js`) at the top of its closure.
 3. Add one entry to `PIN_TABLES` in `shared/tables.js`: `id`, `title` and `href` (`<id>.html`). The picker on every page picks it up.
 4. Copy `bigtop.html` to `<id>.html`. Change the title, the `:root` colours, the text on the home card, the script names and the art object in `PinShell.start`.
