@@ -40,15 +40,12 @@ async function run(file, opts) {
       viewport: { width: 390, height: 760 },
       hasTouch: true, isMobile: true, deviceScaleFactor: 2,
     });
-    // Fonts are external; abort them up front so a blocked network adds no noise.
-    await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
     const page = await context.newPage();
     await page.addInitScript(() => { window.__before = new Set(Object.getOwnPropertyNames(window)); });
     page.on('pageerror', (e) => errors.push(file + ' pageerror: ' + (e.stack || e.message || e)));
     page.on('console', (m) => {
       if (m.type() !== 'error') return;
       const loc = m.location().url || '';
-      if (/fonts\.(googleapis|gstatic)\.com/.test(loc)) return;
       errors.push(file + ' console.error: ' + m.text() + (loc ? ' (' + loc + ')' : ''));
     });
 
@@ -113,7 +110,6 @@ async function lostLift(file) {
       viewport: { width: 390, height: 760 },
       hasTouch: true, isMobile: true, deviceScaleFactor: 1,
     });
-    await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(file + ' pageerror: ' + (e.stack || e.message || e)));
     await page.route('**/' + file + '*', async (r) => {
@@ -180,7 +176,6 @@ async function picker(file) {
       const context = await browser.newContext({
         viewport: { width, height: 700 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1,
       });
-      await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
       const page = await context.newPage();
       page.on('pageerror', () => {}); // page errors are judged by run(); a stand-in art file may throw here
       await page.goto(pathToFileURL(path.join(root, file)).href + '?table=comet');
@@ -222,7 +217,6 @@ async function pickClick(file) {
   try {
     for (const [id, lands] of [['comet', 'index.html'], ['canyon', 'canyon.html'], ['bigtop', 'bigtop.html']]) {
       const context = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
-      await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
       const page = await context.newPage();
       page.on('pageerror', () => {});
       await page.goto(pathToFileURL(path.join(root, file)).href + '?table=comet');
@@ -248,7 +242,6 @@ async function redirect() {
     const cases = [['bigtop', '', 'bigtop.html'], ['canyon', '', 'canyon.html'], ['bigtop', '?table=comet', 'index.html'], ['nonsense', '', 'index.html'], ['comet', '', 'index.html'], ['constructor', '', 'index.html']];
     for (const [saved, query, lands] of cases) {
       const context = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
-      await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
       await context.addInitScript((v) => { try { localStorage.setItem('pinballTable', v); } catch (e) {} }, saved);
       const page = await context.newPage();
       page.on('pageerror', () => {});
@@ -278,7 +271,6 @@ async function badSaves(file, query, key, healthy) {
     const saves = bad.map((v) => ({ v, good: false })).concat([{ v: JSON.stringify(healthy), good: true }]);
     for (const { v, good } of saves) {
       const context = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
-      await context.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (r) => r.abort());
       // pinballTable is cleared so the home redirect cannot move the test off the page under test
       await context.addInitScript(([k, val]) => {
         try { localStorage.removeItem('pinballTable'); localStorage.setItem(k, val); } catch (e) {}
