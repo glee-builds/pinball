@@ -9,16 +9,16 @@ Play: https://glee-builds.github.io/pinball/
 There are three tables:
 
 - Comet Alley (`index.html`): the original, one self-contained file.
-- Fossil Canyon (`canyon.html`): a second table that runs on `shared/engine.js`, `tables/canyon/sim.js`, `shared/shell.js` and `tables/canyon/art.js`.
-- Big Top (`bigtop.html`): a third table, a bright daytime circus, on the same shared engine and shell, with `tables/bigtop/sim.js` and `tables/bigtop/art.js`.
+- Fossil Canyon (`canyon.html`): a second table that runs on `shared/engine.js`, `tables/canyon/sim.js`, `shared/shell.js`, `shared/artkit.js` and `tables/canyon/art.js`.
+- Big Top (`bigtop.html`): a third table, a bright daytime circus, on the same shared engine and shell, with `tables/bigtop/sim.js` and `tables/bigtop/art.js`. Both art files draw with the helpers in `shared/artkit.js` (global `PinArt`).
 
 The home card of each page has a table picker above the Play button. Tap a table's name to go to it. The game remembers your choice on the phone and reopens on that table next time (the home-screen icon always opens `index.html`, which forwards to the table you played last). The link back to Comet Alley is `index.html?table=comet`.
 
 To add a table:
 
 1. Write `tables/<id>/sim.js`. It builds the layout data and a rules object, and returns `makeEngine(def, rules)`.
-2. Write `tables/<id>/art.js`. It defines a TABLE object that follows the contract in `shared/shell.js`.
-3. Add a page `<id>.html` that loads them.
+2. Write `tables/<id>/art.js`. It defines a TABLE object that follows the contract in `shared/shell.js`. Bind the helpers you need from `PinArt` (`shared/artkit.js`) at the top of its closure.
+3. Add a page `<id>.html` that loads them, with `shared/artkit.js` before the table's `art.js`.
 4. Add a link for it in the `#pick` row of every page.
 
 ## Play
