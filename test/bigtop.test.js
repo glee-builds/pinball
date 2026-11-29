@@ -12,61 +12,9 @@ const vm = require('node:vm');
 const load = require('./helpers/load');
 
 const loadBT = load.makeTableLoader('bigtop');
-const DT = 1 / 120;
+const { DT, game, frame, run, park, idle, evs, seen, put, plain, ball0 } = require('./helpers/harness').makeHarness(loadBT);
 
 /* ---------- harness ---------- */
-
-function game(seed) {
-  const sim = loadBT(seed || 1);
-  const g = { sim: sim, st: sim.st, ctx: loadBT.context, log: [] };
-  sim.newGame();
-  return g;
-}
-
-function frame(g) {
-  const sim = g.sim;
-  sim.step(DT);
-  for (let i = 0; i < sim.events.length; i++) {
-    const e = sim.events[i];
-    g.log.push({ t: e.t, v: e.v, x: e.x, y: e.y, c: sim.clock() });
-  }
-  sim.events.length = 0;
-}
-
-function run(g, secs, until) {
-  const n = Math.round(secs / DT);
-  for (let i = 0; i < n; i++) {
-    frame(g);
-    if (until && until()) return true;
-  }
-  return false;
-}
-
-// Like run, but every free ball that is not in the shooter lane is put back at a quiet spot
-// before each frame, so it scores nothing and a long wait does not lose the ball.
-function park(g) {
-  let i = 0;
-  g.sim.balls.forEach(function (b) {
-    if (b.hold > 0 || b.rp >= 0 || b.x > 360) return;
-    b.x = 200 + 22 * i++; b.y = 430; b.vx = 0; b.vy = 0;
-  });
-}
-function idle(g, secs, until) {
-  const n = Math.round(secs / DT);
-  for (let i = 0; i < n; i++) {
-    park(g);
-    frame(g);
-    if (until && until()) return true;
-  }
-  return false;
-}
-
-function evs(g, name, from) { return g.log.slice(from || 0).filter(function (e) { return e.t === name; }); }
-function seen(g, name, from) { return evs(g, name, from).length > 0; }
-function put(b, x, y, vx, vy) { b.x = x; b.y = y; b.vx = vx || 0; b.vy = vy || 0; }
-// arrays made inside the vm context have another Array prototype; compare plain copies
-function plain(x) { return JSON.parse(JSON.stringify(x)); }
-function ball0(g) { return g.sim.balls[0]; }
 function quiet(b) { put(b, 200, 430, 0, 0); b.hold = 0; b.hole = null; b.ign = 0; }
 // Sends ball b off the bottom so it is lost on the next frame (even out of a hole or off a ramp).
 function lose(g, b) {

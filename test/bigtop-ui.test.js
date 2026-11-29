@@ -1,28 +1,22 @@
 'use strict';
 /*
- * Static checks for the Big Top page and its files. They are written to pass only once
- * the other files exist (bigtop.html, shared/shell.js, tables/bigtop/art.js), and each one is
- * skipped until the thing it checks is there.
+ * Static checks for the Big Top page and its files. Nothing is skipped: a
+ * renamed or missing file fails loudly.
  *
  *   node --test test/bigtop-ui.test.js
  */
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const load = require('./helpers/load');
 
-const ROOT = path.join(__dirname, '..');
-function has(rel) { return fs.existsSync(path.join(ROOT, rel)); }
 function read(rel) { return load.readFile(rel); }
 
-const SCRIPT_ORDER = ['shared/engine.js', 'tables/bigtop/sim.js', 'shared/shell.js', 'tables/bigtop/art.js'];
+const SCRIPT_ORDER = ['shared/engine.js', 'tables/bigtop/sim.js', 'shared/shell.js', 'shared/artkit.js', 'tables/bigtop/art.js'];
 
 /* ---------- bigtop.html ---------- */
 
-const pageThere = has('bigtop.html');
-const page = pageThere ? read('bigtop.html') : '';
+const page = read('bigtop.html');
 
 // The inline scripts (those without a src), as {code, index}.
 function inlineScripts(html) {
@@ -44,7 +38,7 @@ function srcs(html) {
   return out;
 }
 
-test('bigtop.html: every inline script compiles', { skip: pageThere ? false : 'bigtop.html does not exist yet' }, function () {
+test('bigtop.html: every inline script compiles', function () {
   const list = inlineScripts(page);
   list.forEach(function (s, i) {
     if (/type\s*=\s*["']module/i.test(s.attrs)) return;            // modules cannot be checked with vm.Script
@@ -52,7 +46,7 @@ test('bigtop.html: every inline script compiles', { skip: pageThere ? false : 'b
   });
 });
 
-test('bigtop.html: loads engine.js, bigtop sim.js, shell.js and art.js, in that order', { skip: pageThere ? false : 'bigtop.html does not exist yet' }, function () {
+test('bigtop.html: loads engine.js, bigtop sim.js, shell.js, artkit.js and art.js, in that order', function () {
   const list = srcs(page);
   const at = SCRIPT_ORDER.map(function (f) { return list.findIndex(function (s) { return s === f || s.endsWith('/' + f); }); });
   SCRIPT_ORDER.forEach(function (f, i) { assert.ok(at[i] >= 0, f + ' is not referenced'); });
@@ -62,21 +56,15 @@ test('bigtop.html: loads engine.js, bigtop sim.js, shell.js and art.js, in that 
 /* ---------- each file compiles ---------- */
 
 SCRIPT_ORDER.forEach(function (f) {
-  test(f + ' compiles', { skip: has(f) ? false : f + ' does not exist yet' }, function () {
+  test(f + ' compiles', function () {
     assert.doesNotThrow(function () { new vm.Script(read(f), { filename: f }); });
   });
 });
 
 /* ---------- event coverage ---------- */
 
-const shellText = has('shared/shell.js') ? read('shared/shell.js') : '';
-const artText = has('tables/bigtop/art.js') ? read('tables/bigtop/art.js') : '';
-const shellOk = shellText.indexOf('var GENERIC = {\n') >= 0;
-const artOk = artText !== '' && !/^\s*\/\* PLACEHOLDER/.test(artText);
-const eventsSkip = !shellOk ? 'shared/shell.js has no "var GENERIC = {" yet'
-  : !has('tables/bigtop/art.js') ? 'tables/bigtop/art.js does not exist yet'
-    : !artOk ? 'tables/bigtop/art.js is still a placeholder'
-      : false;
+const shellText = read('shared/shell.js');
+const artText = read('tables/bigtop/art.js');
 
 function emitted() {
   const names = {};
@@ -112,7 +100,7 @@ function artKeys() {
   return keysOf(rest.slice(0, m.index));
 }
 
-test('every event the engine or the bigtop sim emits has a handler in shell.js GENERIC or art.js onEvent', { skip: eventsSkip }, function () {
+test('every event the engine or the bigtop sim emits has a handler in shell.js GENERIC or art.js onEvent', function () {
   const names = Object.keys(emitted());
   assert.ok(names.length > 30, 'found only ' + names.length + ' emitted events');
   const handled = {};
@@ -121,7 +109,7 @@ test('every event the engine or the bigtop sim emits has a handler in shell.js G
   assert.deepStrictEqual(missing, [], 'events nobody handles: ' + missing.join(', '));
 });
 
-test('neither handler table handles an event that is never emitted', { skip: eventsSkip }, function () {
+test('neither handler table handles an event that is never emitted', function () {
   const names = emitted();
   const extra = genericKeys().concat(artKeys()).filter(function (k) { return !names[k]; });
   assert.deepStrictEqual(extra, [], 'handlers for events that never fire: ' + extra.join(', '));
@@ -129,7 +117,7 @@ test('neither handler table handles an event that is never emitted', { skip: eve
 
 /* ---------- iPhone fixes ---------- */
 
-test('bigtop.html keeps the iPhone fixes: edge to edge, safe areas, no rubber band, a fixed body', { skip: pageThere ? false : 'bigtop.html does not exist yet' }, function () {
+test('bigtop.html keeps the iPhone fixes: edge to edge, safe areas, no rubber band, a fixed body', function () {
   const meta = /<meta\b[^>]*name=["']viewport["'][^>]*>/i.exec(page);
   assert.ok(meta, 'no viewport meta');
   assert.ok(/viewport-fit\s*=\s*cover/.test(meta[0]), 'the viewport meta lacks viewport-fit=cover: ' + meta[0]);
@@ -165,13 +153,8 @@ function pickBlock(text) {
 }
 
 ['index.html', 'canyon.html', 'bigtop.html'].forEach(function (f) {
-  const there = has(f);
-  const text = there ? read(f) : '';
-  const skip = !there ? f + ' does not exist yet'
-    : text.indexOf('id="pick"') < 0 ? f + ' has no id="pick" yet'
-      : text.indexOf('data-table="bigtop"') < 0 ? f + ' has no data-table="bigtop" link yet (the third table is not in the picker)'
-        : false;
-  test(f + ' has a table picker linking to all three tables', { skip: skip }, function () {
+  const text = read(f);
+  test(f + ' has a table picker linking to all three tables', function () {
     const inside = pickBlock(text);
     ['comet', 'canyon', 'bigtop'].forEach(function (id) {
       assert.ok(new RegExp('<a\\b[^>]*data-table="' + id + '"').test(inside), '#pick has no link with data-table="' + id + '"');
@@ -182,9 +165,8 @@ function pickBlock(text) {
 
 /* ---------- index.html remembers the table ---------- */
 
-const indexText = has('index.html') ? read('index.html') : '';
-const redirectThere = /pinballTable/.test(indexText) && /===?\s*['"]bigtop['"]/.test(indexText);
-test('index.html redirects to bigtop.html when pinballTable is bigtop', { skip: redirectThere ? false : 'index.html has no pinballTable redirect to bigtop.html yet' }, function () {
+const indexText = read('index.html');
+test('index.html redirects to bigtop.html when pinballTable is bigtop', function () {
   // the stored value is read, checked against 'bigtop' and the page is replaced with that table's page
   const m = /getItem\(\s*['"]pinballTable['"]\s*\)[\s\S]{0,300}?===?\s*['"]bigtop['"][\s\S]{0,300}?location\.replace\(\s*(['"]bigtop\.html['"]|\w+\s*\+\s*['"]\.html['"])\s*\)/.exec(indexText);
   assert.ok(m, 'no location.replace to bigtop.html after the pinballTable check');

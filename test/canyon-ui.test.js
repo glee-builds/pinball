@@ -1,28 +1,22 @@
 'use strict';
 /*
- * Static checks for the Fossil Canyon page and its files. They are written to pass only once
- * the other files exist (canyon.html, shared/shell.js, tables/canyon/art.js), and each one is
- * skipped until the thing it checks is there.
+ * Static checks for the Fossil Canyon page and its files. Nothing is skipped: a
+ * renamed or missing file fails loudly.
  *
  *   node --test test/canyon-ui.test.js
  */
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const load = require('./helpers/load');
 
-const ROOT = path.join(__dirname, '..');
-function has(rel) { return fs.existsSync(path.join(ROOT, rel)); }
 function read(rel) { return load.readFile(rel); }
 
-const SCRIPT_ORDER = ['shared/engine.js', 'tables/canyon/sim.js', 'shared/shell.js', 'tables/canyon/art.js'];
+const SCRIPT_ORDER = ['shared/engine.js', 'tables/canyon/sim.js', 'shared/shell.js', 'shared/artkit.js', 'tables/canyon/art.js'];
 
 /* ---------- canyon.html ---------- */
 
-const pageThere = has('canyon.html');
-const page = pageThere ? read('canyon.html') : '';
+const page = read('canyon.html');
 
 // The inline scripts (those without a src), as {code, index}.
 function inlineScripts(html) {
@@ -44,7 +38,7 @@ function srcs(html) {
   return out;
 }
 
-test('canyon.html: every inline script compiles', { skip: pageThere ? false : 'canyon.html does not exist yet' }, function () {
+test('canyon.html: every inline script compiles', function () {
   const list = inlineScripts(page);
   list.forEach(function (s, i) {
     if (/type\s*=\s*["']module/i.test(s.attrs)) return;            // modules cannot be checked with vm.Script
@@ -52,7 +46,7 @@ test('canyon.html: every inline script compiles', { skip: pageThere ? false : 'c
   });
 });
 
-test('canyon.html: loads engine.js, canyon sim.js, shell.js and art.js, in that order', { skip: pageThere ? false : 'canyon.html does not exist yet' }, function () {
+test('canyon.html: loads engine.js, canyon sim.js, shell.js, artkit.js and art.js, in that order', function () {
   const list = srcs(page);
   const at = SCRIPT_ORDER.map(function (f) { return list.findIndex(function (s) { return s === f || s.endsWith('/' + f); }); });
   SCRIPT_ORDER.forEach(function (f, i) { assert.ok(at[i] >= 0, f + ' is not referenced'); });
@@ -62,21 +56,15 @@ test('canyon.html: loads engine.js, canyon sim.js, shell.js and art.js, in that 
 /* ---------- each file compiles ---------- */
 
 SCRIPT_ORDER.forEach(function (f) {
-  test(f + ' compiles', { skip: has(f) ? false : f + ' does not exist yet' }, function () {
+  test(f + ' compiles', function () {
     assert.doesNotThrow(function () { new vm.Script(read(f), { filename: f }); });
   });
 });
 
 /* ---------- event coverage ---------- */
 
-const shellText = has('shared/shell.js') ? read('shared/shell.js') : '';
-const artText = has('tables/canyon/art.js') ? read('tables/canyon/art.js') : '';
-const shellOk = shellText.indexOf('var GENERIC = {\n') >= 0;
-const artOk = artText !== '' && !/^\s*\/\* PLACEHOLDER/.test(artText);
-const eventsSkip = !shellOk ? 'shared/shell.js has no "var GENERIC = {" yet'
-  : !has('tables/canyon/art.js') ? 'tables/canyon/art.js does not exist yet'
-    : !artOk ? 'tables/canyon/art.js is still a placeholder'
-      : false;
+const shellText = read('shared/shell.js');
+const artText = read('tables/canyon/art.js');
 
 function emitted() {
   const names = {};
@@ -112,7 +100,7 @@ function artKeys() {
   return keysOf(rest.slice(0, m.index));
 }
 
-test('every event the engine or the canyon sim emits has a handler in shell.js GENERIC or art.js onEvent', { skip: eventsSkip }, function () {
+test('every event the engine or the canyon sim emits has a handler in shell.js GENERIC or art.js onEvent', function () {
   const names = Object.keys(emitted());
   assert.ok(names.length > 30, 'found only ' + names.length + ' emitted events');
   const handled = {};
@@ -121,7 +109,7 @@ test('every event the engine or the canyon sim emits has a handler in shell.js G
   assert.deepStrictEqual(missing, [], 'events nobody handles: ' + missing.join(', '));
 });
 
-test('neither handler table handles an event that is never emitted', { skip: eventsSkip }, function () {
+test('neither handler table handles an event that is never emitted', function () {
   const names = emitted();
   const extra = genericKeys().concat(artKeys()).filter(function (k) { return !names[k]; });
   assert.deepStrictEqual(extra, [], 'handlers for events that never fire: ' + extra.join(', '));
@@ -130,10 +118,8 @@ test('neither handler table handles an event that is never emitted', { skip: eve
 /* ---------- table picker ---------- */
 
 ['index.html', 'canyon.html'].forEach(function (f) {
-  const there = has(f);
-  const text = there ? read(f) : '';
-  const skip = !there ? f + ' does not exist yet' : text.indexOf('id="pick"') < 0 ? f + ' has no id="pick" yet' : false;
-  test(f + ' has a table picker linking to both tables', { skip: skip }, function () {
+  const text = read(f);
+  test(f + ' has a table picker linking to both tables', function () {
     const at = text.indexOf('id="pick"');
     assert.ok(at >= 0);
     // the element that holds the id: from its opening tag to its matching close

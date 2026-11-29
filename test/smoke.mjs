@@ -286,7 +286,7 @@ await run('index.html', { globals: ['makeSim'] });
 await lostLift('index.html');
 for (const [file, art] of [['canyon.html', 'CanyonArt'], ['bigtop.html', 'BigTopArt']]) {
   if (fs.existsSync(path.join(root, file))) {
-    await run(file, { globals: [art, 'PinShell', 'makeEngine', 'makeSim'] });
+    await run(file, { globals: [art, 'PinArt', 'PinShell', 'makeEngine', 'makeSim'] });
     await lostLift(file);
   } else {
     console.log(file + ' not found, skipping');
