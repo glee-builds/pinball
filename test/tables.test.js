@@ -69,7 +69,8 @@ SHELL_PAGES.forEach(function (f) {
     assert.ok(link >= 0, 'no <link rel="stylesheet" href="shared/shell.css">');
     assert.ok(link < text.indexOf('</head>'), 'the stylesheet link is not in the head');
     assert.ok(link < text.indexOf('<script'), 'the stylesheet link must come before every script');
-    assert.ok(link > text.indexOf('fonts.googleapis.com'), 'the stylesheet should come after the font link');
+    const fonts = text.indexOf('<link rel="stylesheet" href="shared/fonts.css">');
+    assert.ok(fonts >= 0 && link > fonts, 'the stylesheet should come after the font link');
   });
 });
 
@@ -149,4 +150,25 @@ test('index.html checks pinballTable against PIN_TABLES before it builds the pag
   assert.ok(at > 0 && replace > at && render > replace && sim > render, 'order should be: read pinballTable, replace, renderPick, then the game');
   assert.ok(/!\/\(\^\|\[\?&\]\)table=comet\(&\|\$\)\/\.test\(location\.search\)/.test(lines), 'the ?table=comet exception is gone');
   assert.ok(/tbl !== 'comet'/.test(lines), 'the page must not redirect to itself');
+});
+
+test('fonts are served from the repo: no page names a Google font host, and every font file is a real woff2', function () {
+  const root = path.join(__dirname, '..');
+  fs.readdirSync(root).filter(function (f) { return /\.html$/.test(f); }).forEach(function (f) {
+    const text = fs.readFileSync(path.join(root, f), 'utf8');
+    assert.ok(!/googleapis|gstatic/.test(text), f + ' still refers to a Google font host');
+  });
+  ['index.html'].concat(SHELL_PAGES).forEach(function (f) {
+    assert.ok(load.readFile(f).indexOf('<link rel="stylesheet" href="shared/fonts.css">') >= 0, f + ' does not link shared/fonts.css');
+  });
+  const css = fs.readFileSync(path.join(root, 'shared', 'fonts.css'), 'utf8');
+  const urls = css.match(/url\([^)]+\)/g) || [];
+  assert.ok(urls.length >= 3, 'fonts.css should name at least three font files');
+  urls.forEach(function (u) {
+    const rel = u.slice(4, -1).replace(/['"]/g, '');
+    assert.ok(!/^[a-z]+:/i.test(rel), rel + ' must be a path inside the repo');
+    const file = path.join(root, 'shared', rel);
+    assert.ok(fs.existsSync(file), rel + ' does not exist');
+    assert.strictEqual(fs.readFileSync(file).subarray(0, 4).toString('latin1'), 'wOF2', rel + ' is not a woff2 file');
+  });
 });
