@@ -145,6 +145,98 @@ function rollTop(g, k) {
 }
 function bigDone(g) { for (let k = 0; k < 3; k++) rollTop(g, k); }
 
+/* ---------- helpers: Hoop prizes and Tonight's Act ---------- */
+
+const HOOP_KINDS = ['saver', 'balloon', 'lock', 'spot', 'net'];
+// three different kinds, all known
+function allDifferent(a) {
+  return a.length === 3 && new Set(a).size === 3 && a.every(function (k) { return HOOP_KINDS.indexOf(k) >= 0; });
+}
+// Makes Hoop k show the given prize (swapping with the Hoop that showed it, so the three stay different).
+function setPrize(g, k, kind) {
+  const p = plain(g.st.hoopPrize), j = p.indexOf(kind);
+  if (j >= 0 && j !== k) p[j] = p[k];
+  p[k] = kind;
+  g.st.hoopPrize = p;
+}
+function setPrizes(g, a, b, c) { g.st.hoopPrize = [a, b, c]; }
+// The prizes no Hoop shows now (what a collected prize can be replaced by).
+function hoopRest(g) { return HOOP_KINDS.filter(function (k) { return g.st.hoopPrize.indexOf(k) < 0; }); }
+
+// A cannonball sent straight to Hoop i (no aiming): the ball is put in the Cannon, flies and lands.
+// Returns when it has landed (the same frame the rules paid it), then parks the ball. Returns the log index it started at.
+function flyTo(g, i) {
+  const b = ball0(g), from = g.log.length;
+  quiet(b);
+  put(b, g.sim.cannon.x, g.sim.cannon.y, 0, 0);
+  b.hold = 9;
+  b.fly = { t: 0, i: i, x0: b.x, y0: b.y };
+  assert.ok(run(g, 1.5, function () { return !b.fly; }), 'the cannonball never landed');
+  quiet(b);
+  return from;
+}
+// Same as flyTo, with the hoop's prize forced to be this kind first.
+function collect(g, i, kind) {
+  if (kind) setPrize(g, i, kind);
+  return flyTo(g, i);
+}
+// After a collection at Hoop i: the prize was replaced by a different one, the other two did not change, all three differ.
+function checkReplaced(g, before, i, rest) {
+  const after = plain(g.st.hoopPrize);
+  assert.ok(allDifferent(after), 'prizes ' + after);
+  assert.notStrictEqual(after[i], before[i], 'Hoop ' + i + ' got a new prize');
+  for (let k = 0; k < 3; k++) if (k !== i) assert.strictEqual(after[k], before[k], 'Hoop ' + k + ' keeps its prize');
+  if (rest) assert.ok(rest.indexOf(after[i]) >= 0, 'the new prize is one no Hoop showed');
+}
+
+// Back to the seeded random of the vm context (after fixRandom).
+function restoreRandom(g) { vm.runInContext('Math.random = __rand;', g.ctx); }
+function lastTonight(g) {
+  const all = g.log.map(function (e) { return e; }).concat(g.sim.events.map(function (e) { return { t: e.t, v: e.v }; }));
+  const e = all.filter(function (x) { return x.t === 'tonightStart'; }).pop();
+  return e ? e.v : '';
+}
+// Makes the next first launch of a ball start this Act (same filter as the sim; noLion: the Balloons are on their way back).
+function forceTonight(g, kind, noLion) {
+  const last = lastTonight(g);
+  const list = g.sim.actDef.kinds.filter(function (k) {
+    if (k === last) return false;
+    if (k === 'lion') return !g.st.ringUp && !noLion;
+    return true;
+  });
+  const i = list.indexOf(kind);
+  assert.ok(i >= 0, kind + ' is not offered now (' + list + ')');
+  fixRandom(g, (i + 0.5) / list.length);
+}
+// The first launch of the ball, with the Act forced. p is outside the skill band, so nothing scores. Returns nothing; no frame is run.
+function launchAct(g, kind, p, noLion) {
+  forceTonight(g, kind, noLion);
+  assert.ok(g.sim.launch(p === undefined ? 0.3 : p), 'no launch');
+  restoreRandom(g);
+}
+// A launch on a quiet table: an Act is started (forced to drums) and then cleared, with its events, so nothing else changes.
+function launchQuiet(g, p) {
+  launchAct(g, 'drums', p);
+  g.st.tonight = null;
+  g.st.tonightT = 0;
+  g.st.tonights = 0;
+  for (let i = g.sim.events.length - 1; i >= 0; i--) if (g.sim.events[i].t === 'tonightStart') g.sim.events.splice(i, 1);
+}
+// Ends the ball in play for good (no ball saver).
+function endBall(g) { g.st.save = 0; lose(g); }
+// A Ringmaster who was just beaten with a ball in the Balloons' way: they are "on their way back". Returns the blocking ball.
+function backState(g) {
+  ringUpState(g);
+  forcePrize(g, 'saver');
+  const blocker = addBallAt(g, 200, 312);
+  blocker.hold = 1e9;
+  beatRing(g);
+  assert.ok(seen(g, 'ringDown'));
+  run(g, 0.3);
+  assert.ok(!seen(g, 'balloonsBack'), 'the Balloons wait for the blocker');
+  return blocker;
+}
+
 // Each act, done the way the game does it, on a fresh game. Returns after the act (ball parked).
 const DO_ACT = {
   cannon: function (g) { g.st.flame = 1; shoot(g, 1); },
@@ -169,7 +261,7 @@ test('layout: the exports exist and have the documented shape', function () {
   assert.strictEqual(s.id, 'bigtop');
   assert.strictEqual(s.name, 'Big Top');
   ['bumpers', 'balloons', 'ring', 'juggler', 'cannon', 'hoops', 'topLanes', 'lanes', 'turnstile', 'carousel', 'net', 'ramp', 'jugFeed', 'canFeed',
-    'awards', 'acts', 'word', 'prizes', 'spotDef', 'trapDef', 'wizDef', 'ringDef', 'jugDef', 'cannonDef', 'strikerDef', 'carDef'].forEach(function (k) {
+    'awards', 'acts', 'word', 'prizes', 'hoopPrizes', 'actDef', 'spotDef', 'trapDef', 'wizDef', 'ringDef', 'jugDef', 'cannonDef', 'strikerDef', 'carDef'].forEach(function (k) {
     assert.ok(s[k] !== undefined && s[k] !== null, 'sim.' + k);
   });
   assert.strictEqual(s.bumpers.length, 2);
@@ -189,6 +281,15 @@ test('layout: six acts for the six letters of CIRCUS, in the header order', func
   assert.deepStrictEqual(plain(g.sim.prizes), ['points', 'saver', 'spotlight', 'lock', 'net', 'extra']);
 });
 
+test('layout: the Hoop prize kinds, the Tonight\'s Act kinds and the Catch window are the documented ones', function () {
+  const s = game().sim;
+  assert.deepStrictEqual(plain(s.hoopPrizes), ['saver', 'balloon', 'lock', 'spot', 'net']);
+  assert.deepStrictEqual(plain(s.actDef.kinds), ['lion', 'drums', 'wire', 'fire']);
+  assert.strictEqual(s.actDef.t, 20);
+  assert.ok(Number.isInteger(s.actDef.drums) && s.actDef.drums > 1, 'drums multiplier ' + s.actDef.drums);
+  assert.strictEqual(s.trapDef.t, 15, 'a second ramp within 15 s is a Catch');
+});
+
 test('layout: the awards table has only positive whole numbers', function () {
   const a = game().sim.awards;
   const keys = Object.keys(a);
@@ -196,9 +297,9 @@ test('layout: the awards table has only positive whole numbers', function () {
   keys.forEach(function (k) {
     assert.ok(Number.isInteger(a[k]) && a[k] > 0, 'awards.' + k + ' = ' + a[k]);
   });
-  ['sling', 'bumper', 'carousel', 'spin', 'balloon', 'ring', 'beaten', 'lock', 'jackpot', 'superJackpot', 'hoop', 'flaming', 'ramp', 'catch',
+  ['sling', 'bumper', 'carousel', 'spin', 'balloon', 'ring', 'beaten', 'lock', 'jackpot', 'superJackpot', 'hoop', 'hatTrick', 'flaming', 'ramp', 'catch',
     'topLane', 'big', 'lane', 'letter', 'show', 'prizePoints', 'skill'].forEach(function (k) { assert.ok(k in a, 'awards.' + k); });
-  assert.ok(a.superJackpot > a.jackpot && a.flaming > a.hoop && a.beaten > a.ring);
+  assert.ok(a.superJackpot > a.jackpot && a.flaming > a.hoop && a.beaten > a.ring && a.hatTrick > a.flaming);
 });
 
 test('layout: the rides, holes, hoops and lanes line up', function () {
@@ -234,6 +335,8 @@ test('newGame: every STATE field is at its documented start value, after being d
   st.ramps = 6; st.chain = 2; st.catches = 3; st.spot = 9; st.spots = 2; st.big = [true, true, false]; st.bigs = 3;
   st.net = false; st.nets = 2; st.rides = 5; st.bumps = 8; st.extraLit = true; st.extra = 2; st.wizLit = true;
   st.wiz = { t: 5, jack: 3 }; st.wizards = 2; st.skill = true; st.mode = 'wizard'; st.match = 7; st.matchWin = true; st.lastBonus = 999;
+  st.hoopPrize = ['net', 'net', 'net']; st.hoopPrizes = 6; st.hat = [true, true, false]; st.hats = 2;
+  st.tonight = 'wire'; st.tonightT = 9; st.tonights = 3;
   st.score = 12345; st.ball = 3; st.mult = 4; st.mb = true; st.queue = 2; st.save = 9; st.saveUsed = true;
   s.balloons.forEach(function (c) { c.off = true; });
   s.ring.off = false;
@@ -243,7 +346,8 @@ test('newGame: every STATE field is at its documented start value, after being d
   const exp = {
     letters: [false, false, false, false, false, false], lit: 0, shows: 0, acts: 0, bActs: 0,
     balloons: [false, false, false], ringUp: false, ringHits: 0, beaten: 0, prizes: 0,
-    locks: 0, juggles: 0, jackpots: 0, cannon: null, hoops: 0, flames: 0,
+    locks: 0, juggles: 0, jackpots: 0, cannon: null, hoops: 0, flames: 0, hoopPrizes: 0, hat: [false, false, false], hats: 0,
+    tonight: null, tonightT: 0, tonights: 0,
     ramps: 0, chain: 0, catches: 0, spot: 0, spots: 0, big: [false, false, false], bigs: 0, net: true, nets: 0, rides: 0, bumps: 0,
     extraLit: false, extra: 0, wizLit: false, wiz: null, wizards: 0, skill: false, mode: 'none', match: -1, matchWin: false, lastBonus: 0,
     score: 0, ball: 1, mult: 1, over: false, save: 0, saveUsed: false, mb: false, queue: 0
@@ -252,6 +356,7 @@ test('newGame: every STATE field is at its documented start value, after being d
     assert.deepStrictEqual(plain(st[k]), exp[k], 'st.' + k);
   });
   assert.ok(st.flame >= 0 && st.flame <= 2, 'st.flame is a hoop index');
+  assert.ok(allDifferent(plain(st.hoopPrize)), 'three different Hoop prizes are drawn again: ' + st.hoopPrize);
   assert.ok(s.balloons.every(function (c) { return c.off === false; }), 'balloons are back');
   assert.strictEqual(s.ring.off, true, 'the Ringmaster is down');
   assert.strictEqual(s.carousel.a, 0);
@@ -373,9 +478,11 @@ test('CIRCUS: with the Grand Finale lit (or running) acts count but light no let
 test('CIRCUS: the cannon act needs the flaming Hoop; a plain Hoop lights nothing', function () {
   const g = game();
   g.st.flame = 1;
+  setPrize(g, 0, 'saver');            // a prize that lights no letter
   shoot(g, 0);
   assert.ok(seen(g, 'hoop'));
   assert.ok(!seen(g, 'flaming'));
+  assert.strictEqual(evs(g, 'hoopPrize')[0].v, 'saver');
   assert.strictEqual(g.st.lit, 0);
   assert.strictEqual(g.st.acts, 0);
   assert.ok(!seen(g, 'letter'));
@@ -475,7 +582,7 @@ test('Grand Finale: only a Cannon capture starts it, not the Juggler', function 
   assert.strictEqual(g.st.wizLit, true);
 });
 
-test('Grand Finale: a Hoop pays a super jackpot and counts it', function () {
+test('Grand Finale: a Hoop pays a super jackpot and counts it, and gives no prize', function () {
   const g = game();
   const A = g.sim.awards;
   g.st.wiz = { t: 40, jack: 0 };
@@ -488,6 +595,8 @@ test('Grand Finale: a Hoop pays a super jackpot and counts it', function () {
   assert.strictEqual(g.st.wiz.jack, 1);
   assert.strictEqual(g.st.score - before, 3 * (A.superJackpot + A.hoop));
   assert.strictEqual(g.st.jackpots, 1);
+  assert.ok(!seen(g, 'hoopPrize'), 'no Hoop prize in the Grand Finale');
+  assert.strictEqual(g.st.hoopPrizes, 0);
 });
 
 test('Grand Finale: a second Hoop is the second super jackpot', function () {
@@ -949,23 +1058,31 @@ test('Cannon: the flight takes cannonDef.flight seconds and ends at the hoop', f
   assert.strictEqual(Math.round(e.y), g.sim.hoops[2].y);
 });
 
-test('Cannon: a plain Hoop pays AW.hoop and counts; the flaming one pays AW.flaming and counts', function () {
+test('Cannon: a plain Hoop pays AW.hoop, counts and collects its prize; the flaming one pays AW.flaming, lights the cannon letter and gives no prize', function () {
   const A = game().sim.awards;
   const g = game();
   g.st.flame = 1;
+  setPrize(g, 0, 'saver');                       // a prize that pays no points
   const from = shoot(g, 0);
   assert.strictEqual(g.st.score, A.hoop);
   assert.strictEqual(g.st.hoops, 1);
   assert.strictEqual(g.st.flames, 0);
   assert.ok(!seen(g, 'flaming', from));
+  assert.strictEqual(evs(g, 'hoop')[0].v, 0);
+  assert.strictEqual(evs(g, 'hoopPrize').length, 1);
+  assert.strictEqual(g.st.hoopPrizes, 1);
   const g2 = game();
   g2.st.flame = 1;
+  const prizes = plain(g2.st.hoopPrize);
   shoot(g2, 1);
   assert.strictEqual(g2.st.score, A.flaming + A.letter, 'flaming pays, plus the cannon act letter');
   assert.strictEqual(g2.st.hoops, 1);
   assert.strictEqual(g2.st.flames, 1);
   assert.strictEqual(evs(g2, 'flaming')[0].v, 1);
   assert.ok(!seen(g2, 'hoop'), "'hoop' does not fire with 'flaming'");
+  assert.ok(!seen(g2, 'hoopPrize'), 'the flaming Hoop gives no prize');
+  assert.strictEqual(g2.st.hoopPrizes, 0);
+  assert.deepStrictEqual(plain(g2.st.hoopPrize), prizes, 'no prize was taken or changed');
 });
 
 test('Cannon: after a flaming hit the fire moves to a different Hoop', function () {
@@ -1064,9 +1181,17 @@ test('Cannon: in a multiball a Hoop pays a jackpot too (and the flaming one both
   const A = g.sim.awards;
   multiball(g);
   g.st.flame = 2;
+  setPrize(g, 0, 'saver');
   shoot(g, 0);
   assert.strictEqual(evs(g, 'jackpot').length, 1);
-  assert.strictEqual(g.st.score, 2 * (A.jackpot + A.hoop));
+  assert.strictEqual(g.st.score, 2 * (A.jackpot + A.hoop), 'jackpot and plain Hoop, both x2');
+  const g2 = game();
+  multiball(g2);
+  g2.st.flame = 2;
+  shoot(g2, 2);
+  assert.strictEqual(evs(g2, 'jackpot').length, 1);
+  assert.ok(seen(g2, 'flaming') && !seen(g2, 'hoop'));
+  assert.strictEqual(g2.st.score, 2 * (A.jackpot + A.flaming + A.letter), 'jackpot, flaming Hoop and the cannon letter, all x2');
 });
 
 /* ---------- Balloons and Ringmaster ---------- */
@@ -1456,6 +1581,7 @@ test('Juggler: a ramp and a Hoop pay a jackpot in the Juggling Act', function ()
   doRamp(g);
   assert.strictEqual(evs(g, 'jackpot').length, 1);
   g.st.flame = 2;
+  setPrize(g, 0, 'saver');
   shoot(g, 0);
   assert.strictEqual(evs(g, 'jackpot').length, 2);
   assert.strictEqual(g.st.jackpots, 2);
@@ -1883,7 +2009,7 @@ test('Skill shot: a plunger inside the bell band pays AW.skill and emits skill p
   const d = game().sim.strikerDef;
   [d.lo, 0.7, d.hi].forEach(function (p) {
     const g = game();
-    assert.ok(g.sim.launch(p));
+    launchQuiet(g, p);
     assert.strictEqual(evs(g, 'skill').length, 0);
     frame(g);
     assert.strictEqual(evs(g, 'skill').length, 1, 'p ' + p);
@@ -1896,7 +2022,7 @@ test('Skill shot: outside the band it does not pay', function () {
   const d = game().sim.strikerDef;
   [0, 0.3, d.lo - 0.01, d.hi + 0.01, 1].forEach(function (p) {
     const g = game();
-    g.sim.launch(p);
+    launchQuiet(g, p);
     run(g, 0.1);
     assert.ok(!seen(g, 'skill'), 'p ' + p);
     assert.strictEqual(g.st.score, 0);
@@ -1907,7 +2033,7 @@ test('Skill shot: outside the band it does not pay', function () {
 test('Skill shot: not during a multiball', function () {
   const g = game();
   multiball(g);
-  g.sim.launch(0.7);
+  launchQuiet(g, 0.7);
   run(g, 0.1);
   assert.ok(!seen(g, 'skill'));
   assert.strictEqual(g.st.score, 0);
@@ -2101,9 +2227,1160 @@ test('mode follows the Juggling Act and the Grand Finale', function () {
 test('STATE: every field the header lists exists after newGame', function () {
   const g = game();
   const fields = ('score ball mult over save mb queue letters lit shows acts bActs balloons ringUp ringHits beaten prizes locks juggles jackpots ' +
-    'cannon flame hoops flames ramps chain catches spot spots big bigs net nets rides bumps extraLit extra wizLit wiz wizards skill mode match ' +
+    'cannon flame hoops flames hoopPrize hoopPrizes hat hats tonight tonightT tonights ramps chain catches spot spots big bigs net nets rides bumps extraLit extra wizLit wiz wizards skill mode match ' +
     'matchWin lastBonus').split(' ');
   fields.forEach(function (k) { assert.ok(k in g.st, 'st.' + k); });
+});
+
+/* ---------- Trapeze: the 15 s Catch window ---------- */
+
+test('Trapeze: a second ramp 10 s after the first is still a Catch (the window is 15 s, not 8)', function () {
+  const g = game();
+  const A = g.sim.awards;
+  doRamp(g);
+  const t1 = evs(g, 'trapeze')[0].c;
+  idle(g, 10);
+  const before = g.st.score;
+  doRamp(g);
+  const t2 = evs(g, 'trapeze')[1].c;
+  assert.ok(t2 - t1 > 10 && t2 - t1 < 15, 'the ramps were ' + (t2 - t1) + ' s apart');
+  assert.strictEqual(evs(g, 'catch').length, 1);
+  assert.strictEqual(g.st.catches, 1);
+  assert.strictEqual(g.st.score - before, A.ramp + A.catch + A.letter);
+});
+
+test('Trapeze: a second ramp 16 s after the first is not a Catch', function () {
+  const g = game();
+  doRamp(g);
+  const t1 = evs(g, 'trapeze')[0].c;
+  idle(g, 14.5);
+  doRamp(g);
+  const t2 = evs(g, 'trapeze')[1].c;
+  assert.ok(t2 - t1 > 15, 'the ramps were ' + (t2 - t1) + ' s apart');
+  assert.ok(!seen(g, 'catch'));
+  assert.strictEqual(g.st.chain, 1);
+});
+
+/* ---------- Hoop prizes ---------- */
+
+test('Hoop prizes: newGame shows three different prizes from the five kinds, drawn at random', function () {
+  const combos = {}, atHoop = [{}, {}, {}];
+  for (let seed = 1; seed <= 60; seed++) {
+    const g = game(seed);
+    const p = plain(g.st.hoopPrize);
+    assert.ok(allDifferent(p), 'seed ' + seed + ': ' + p);
+    assert.strictEqual(g.st.hoopPrizes, 0);
+    combos[p.join()] = true;
+    p.forEach(function (k, i) { atHoop[i][k] = true; });
+    g.sim.newGame();                         // and again on a new game of the same sim
+    assert.ok(allDifferent(plain(g.st.hoopPrize)));
+  }
+  assert.ok(Object.keys(combos).length >= 10, 'only ' + Object.keys(combos).length + ' different draws in 60 games');
+  atHoop.forEach(function (o, i) { assert.deepStrictEqual(Object.keys(o).sort(), HOOP_KINDS.slice().sort(), 'every kind can show at Hoop ' + i); });
+});
+
+test('Hoop prizes: saver gives a 10 s ball saver, pays AW.hoop, and the Hoop shows a new prize', function () {
+  const g = game();
+  const A = g.sim.awards, hp = g.sim.hoops[1];
+  g.st.flame = 0;
+  g.st.saveUsed = true;
+  setPrize(g, 1, 'saver');
+  const before = plain(g.st.hoopPrize), rest = hoopRest(g);
+  const from = flyTo(g, 1);
+  assert.strictEqual(g.st.score, A.hoop, 'the prize itself pays no points');
+  assert.ok(g.st.save > 9.9 && g.st.save <= 10, 'save ' + g.st.save);
+  assert.strictEqual(g.st.saveUsed, false);
+  const hoop = evs(g, 'hoop', from), hpz = evs(g, 'hoopPrize', from);
+  assert.strictEqual(hoop.length, 1);
+  assert.strictEqual(hoop[0].v, 1);
+  assert.strictEqual(hpz.length, 1);
+  assert.strictEqual(hpz[0].v, 'saver');
+  assert.ok(hpz[0].x === hp.x && hpz[0].y === hp.y && hoop[0].x === hp.x && hoop[0].y === hp.y, 'the events carry the Hoop position');
+  const names = g.log.slice(from).map(function (e) { return e.t; });
+  assert.ok(names.indexOf('hoop') < names.indexOf('hoopPrize'), "'hoopPrize' fires after 'hoop'");
+  assert.strictEqual(g.st.hoopPrizes, 1);
+  assert.strictEqual(g.st.hoops, 1);
+  checkReplaced(g, before, 1, rest);
+});
+
+test('Hoop prizes: a saver does not shorten a longer ball saver', function () {
+  const g = game();
+  g.st.flame = 0;
+  g.st.save = 15;
+  collect(g, 1, 'saver');
+  assert.ok(g.st.save > 14 && g.st.save <= 15, 'still about 15 (it ran down during the flight), save ' + g.st.save);
+});
+
+test('Hoop prizes: spot starts Spotlight (once), and starting it again just refills the time', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 0;
+  collect(g, 1, 'spot');
+  assert.strictEqual(g.st.score, A.hoop, 'the Hoop itself pays before the Spotlight starts');
+  assert.ok(g.st.spot > 19.9 && g.st.spot <= g.sim.spotDef.t, 'spot ' + g.st.spot);
+  assert.strictEqual(evs(g, 'spotStart').length, 1);
+  assert.strictEqual(g.st.spots, 1);
+  // already running: no second spotStart, the time goes back to full, no extra AW.hoop
+  g.st.spot = 5;
+  const before = g.st.score, from = g.log.length;
+  collect(g, 2, 'spot');
+  assert.strictEqual(g.st.score - before, 2 * A.hoop, 'one Hoop under Spotlight, no pay-again');
+  assert.ok(!seen(g, 'spotStart', from));
+  assert.strictEqual(g.st.spots, 1);
+  assert.ok(g.st.spot > 19.9, 'refilled: ' + g.st.spot);
+  assert.strictEqual(evs(g, 'hoopPrize', from)[0].v, 'spot');
+});
+
+test('Hoop prizes: net relights the Safety Net', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 0;
+  g.st.net = false;
+  setPrize(g, 1, 'net');
+  const before = plain(g.st.hoopPrize);
+  const from = flyTo(g, 1);
+  assert.strictEqual(g.st.net, true);
+  assert.strictEqual(evs(g, 'netLit', from).length, 1);
+  assert.strictEqual(g.st.score, A.hoop);
+  assert.strictEqual(evs(g, 'hoopPrize', from)[0].v, 'net');
+  checkReplaced(g, before, 1);
+});
+
+test('Hoop prizes: net with the Net already lit pays AW.hoop again (and is still collected)', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 0;
+  assert.strictEqual(g.st.net, true);
+  setPrize(g, 1, 'net');
+  const before = plain(g.st.hoopPrize);
+  const from = flyTo(g, 1);
+  assert.strictEqual(g.st.score, 2 * A.hoop);
+  assert.ok(!seen(g, 'netLit', from));
+  assert.strictEqual(evs(g, 'hoopPrize', from).length, 1, 'it still counts as collected');
+  assert.strictEqual(evs(g, 'hoopPrize', from)[0].v, 'net');
+  assert.strictEqual(g.st.hoopPrizes, 1);
+  checkReplaced(g, before, 1);
+});
+
+test('Hoop prizes: lock is a Juggler lock (counts, pays AW.lock, lights the juggler letter)', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 0;
+  const from = collect(g, 2, 'lock');
+  assert.strictEqual(g.st.locks, 1);
+  const l = evs(g, 'lock', from);
+  assert.strictEqual(l.length, 1);
+  assert.strictEqual(l[0].v, 1);
+  assert.strictEqual(g.st.letters[5], true, 'the juggler act');
+  assert.strictEqual(g.st.acts, 1);
+  assert.strictEqual(g.st.bActs, 1);
+  assert.strictEqual(g.st.score, A.hoop + A.lock * 1 + A.letter * 1);
+  assert.strictEqual(evs(g, 'hoopPrize', from)[0].v, 'lock');
+  assert.ok(!seen(g, 'jugglingStart'));
+});
+
+test('Hoop prizes: the third lock (prize after prize) starts the Juggling Act', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 1;
+  collect(g, 0, 'lock');
+  collect(g, 0, 'lock');
+  assert.strictEqual(g.st.locks, 2);
+  assert.ok(!seen(g, 'jugglingStart'));
+  const before = g.st.score, from = g.log.length;
+  collect(g, 0, 'lock');
+  assert.strictEqual(evs(g, 'lock', from)[0].v, 3);
+  assert.strictEqual(evs(g, 'jugglingStart').length, 1);
+  assert.strictEqual(g.st.locks, 0, 'locks go back to 0');
+  assert.strictEqual(g.st.juggles, 1);
+  assert.strictEqual(g.st.mb, true);
+  assert.strictEqual(g.st.queue + g.sim.balls.length, 3, 'two more balls');
+  assert.ok(g.st.save >= g.sim.jugDef.save - 0.5, 'saver ' + g.st.save);
+  assert.strictEqual(g.st.score - before, A.hoop + 3 * A.lock, 'Hoop, third lock; the letter was lit before');
+  run(g, 0.05);
+  assert.strictEqual(g.st.mode, 'juggling');
+  assert.ok(run(g, 6, function () { return g.st.queue === 0; }), 'the queued balls arrive');
+  assert.strictEqual(g.sim.balls.length, 3);
+});
+
+test('Hoop prizes: lock in a multiball pays AW.hoop again and locks nothing', function () {
+  const g = game();
+  const A = g.sim.awards;
+  multiball(g);
+  g.st.flame = 0;
+  g.st.locks = 1;
+  setPrize(g, 1, 'lock');
+  const b2 = plain(g.st.hoopPrize);
+  const from = flyTo(g, 1);
+  assert.strictEqual(g.st.locks, 1);
+  assert.ok(!seen(g, 'lock', from));
+  assert.strictEqual(g.st.score, 2 * (A.jackpot + 2 * A.hoop), 'jackpot, Hoop, Hoop again (multiball x2)');
+  assert.strictEqual(evs(g, 'hoopPrize', from)[0].v, 'lock', 'collected all the same');
+  checkReplaced(g, b2, 1);
+});
+
+test('Hoop prizes: balloon pops the next standing Balloon with the normal award and event', function () {
+  const g = game();
+  const A = g.sim.awards, bl = g.sim.balloons;
+  g.st.flame = 0;
+  const from = collect(g, 1, 'balloon');
+  const b = evs(g, 'balloon', from);
+  assert.strictEqual(b.length, 1);
+  assert.strictEqual(b[0].v, 0, 'the first standing Balloon');
+  assert.ok(b[0].x === bl[0].x && b[0].y === bl[0].y);
+  assert.strictEqual(bl[0].off, true);
+  assert.deepStrictEqual(plain(g.st.balloons), [true, false, false]);
+  assert.strictEqual(g.st.score, A.hoop + A.balloon);
+  assert.strictEqual(g.st.lit, 0);
+  // next time the next one: Balloon 1 was already popped by a ball, so it takes Balloon 2
+  hitBalloon(g, 1);
+  const b4 = g.st.score;
+  const from2 = collect(g, 1, 'balloon');
+  assert.strictEqual(evs(g, 'balloon', from2)[0].v, 2);
+  assert.strictEqual(g.st.score - b4, A.hoop + A.balloon + A.letter, 'the third Balloon: Hoop, Balloon and the letter');
+});
+
+test('Hoop prizes: the third Balloon popped by a prize brings the Ringmaster up and lights U', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 0;
+  collect(g, 1, 'balloon');
+  collect(g, 1, 'balloon');
+  assert.strictEqual(g.st.ringUp, false);
+  assert.strictEqual(g.st.lit, 0);
+  const before = g.st.score, from = g.log.length;
+  collect(g, 1, 'balloon');
+  assert.deepStrictEqual(plain(g.st.balloons), [true, true, true]);
+  assert.strictEqual(g.st.ringUp, true);
+  assert.strictEqual(g.sim.ring.off, false);
+  assert.strictEqual(evs(g, 'ringUp', from).length, 1);
+  assert.strictEqual(g.st.letters[4], true, 'the balloons letter');
+  assert.strictEqual(evs(g, 'letter', from)[0].v, 4);
+  assert.strictEqual(g.st.score - before, A.hoop + A.balloon + A.letter);
+  assert.strictEqual(g.st.acts, 1);
+});
+
+test('Hoop prizes: balloon while the Ringmaster is up pays AW.hoop again and pops nothing', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 0;
+  ringUpState(g);
+  setPrize(g, 1, 'balloon');
+  const b2 = plain(g.st.hoopPrize);
+  const from = flyTo(g, 1);
+  assert.ok(!seen(g, 'balloon', from));
+  assert.strictEqual(g.st.score, 2 * A.hoop);
+  assert.strictEqual(evs(g, 'hoopPrize', from)[0].v, 'balloon');
+  checkReplaced(g, b2, 1);
+});
+
+test('Hoop prizes: balloon while the Balloons are on their way back pays AW.hoop again, then works once they are back', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 0;
+  const blocker = backState(g);
+  assert.strictEqual(g.st.ringUp, false, 'he is beaten');
+  const before = g.st.score, from = g.log.length;
+  collect(g, 1, 'balloon');
+  assert.ok(!seen(g, 'balloon', from), 'no Balloon to pop yet');
+  assert.ok(g.sim.balloons.every(function (c) { return c.off; }));
+  assert.strictEqual(g.st.score - before, 2 * A.hoop);
+  // the way clears: they are back and a prize can pop one again
+  put(blocker, 200, 430, 0, 0);
+  blocker.hold = 0;
+  assert.ok(run(g, 0.5, function () { return seen(g, 'balloonsBack'); }), 'the Balloons come back');
+  quiet(blocker);
+  const from2 = collect(g, 2, 'balloon');
+  assert.strictEqual(evs(g, 'balloon', from2).length, 1);
+  assert.strictEqual(g.sim.balloons.filter(function (c) { return c.off; }).length, 1);
+});
+
+test('Hoop prizes: the flaming Hoop pays AW.flaming, lights the letter, gives no prize and keeps its hidden one', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 1;
+  fixRandom(g, 0);
+  const before = plain(g.st.hoopPrize);
+  const from = flyTo(g, 1);
+  assert.strictEqual(g.st.score, A.flaming + A.letter);
+  assert.ok(!seen(g, 'hoopPrize', from) && !seen(g, 'hoop', from));
+  assert.strictEqual(g.st.hoopPrizes, 0);
+  assert.deepStrictEqual(plain(g.st.hoopPrize), before, 'the flaming Hoop\'s prize is still there, hidden');
+  assert.notStrictEqual(g.st.flame, 1, 'the fire moved');
+  // the fire left Hoop 1: now it is a plain Hoop and pays the prize it had all along
+  const from2 = flyTo(g, 1);
+  assert.ok(seen(g, 'hoop', from2));
+  assert.strictEqual(evs(g, 'hoopPrize', from2)[0].v, before[1]);
+  checkReplaced(g, before, 1);
+});
+
+test('Hoop prizes: the fire moving onto a Hoop shows that Hoop\'s prize, and it can be collected there', function () {
+  const g = game();
+  g.st.flame = 0;
+  const before = plain(g.st.hoopPrize);
+  const from = flyTo(g, 2);                  // plain: collects Hoop 2\'s prize
+  assert.strictEqual(evs(g, 'hoopPrize', from)[0].v, before[2]);
+  g.st.flame = 1;
+  const mid = plain(g.st.hoopPrize);
+  flyTo(g, 1);
+  assert.deepStrictEqual(plain(g.st.hoopPrize), mid, 'the flaming shot changed nothing');
+  g.st.flame = 0;
+  const from3 = flyTo(g, 1);
+  assert.strictEqual(evs(g, 'hoopPrize', from3)[0].v, mid[1]);
+});
+
+test('Hoop prizes: shot through the real Cannon, each Hoop gives its own prize', function () {
+  [0, 1, 2].forEach(function (k) {
+    const g = game();
+    g.st.flame = (k + 1) % 3;
+    setPrizes(g, 'saver', 'spot', 'net');
+    shoot(g, k);
+    assert.strictEqual(evs(g, 'hoopPrize')[0].v, ['saver', 'spot', 'net'][k], 'Hoop ' + k);
+    assert.strictEqual(g.st.spots, k === 1 ? 1 : 0);
+  });
+});
+
+test('Hoop prizes: 300 collections: the three prizes stay different, known, and each is replaced by one no Hoop showed', function () {
+  const g = game(5);
+  const r = load.mulberry32(99);
+  const collected = {};
+  for (let n = 0; n < 300; n++) {
+    const i = (r() * 3) | 0;
+    g.st.flame = (i + 1 + ((r() * 2) | 0)) % 3;      // never the Hoop we shoot at
+    g.st.locks = 0;                                   // so no Juggling Act builds up
+    g.st.net = r() < 0.5;
+    const before = plain(g.st.hoopPrize), rest = hoopRest(g);
+    assert.strictEqual(rest.length, 2);
+    const from = flyTo(g, i);
+    const e = evs(g, 'hoopPrize', from);
+    assert.strictEqual(e.length, 1, 'collection ' + n);
+    assert.strictEqual(e[0].v, before[i]);
+    collected[e[0].v] = (collected[e[0].v] || 0) + 1;
+    checkReplaced(g, before, i, rest);
+    assert.ok(Number.isFinite(g.st.score), 'score');
+  }
+  assert.strictEqual(g.st.hoopPrizes, 300);
+  assert.deepStrictEqual(Object.keys(collected).sort(), HOOP_KINDS.slice().sort(), 'every kind was collected: ' + JSON.stringify(collected));
+  HOOP_KINDS.forEach(function (k) { assert.ok(collected[k] >= 20, k + ' only ' + collected[k] + ' times'); });
+});
+
+test('Hoop prizes: none in the Grand Finale (plain or flaming Hoop), and they come back after it', function () {
+  const g = game();
+  const A = g.sim.awards;
+  multiball(g);
+  g.st.wiz = { t: 40, jack: 0 };
+  g.st.flame = 1;
+  const before = plain(g.st.hoopPrize);
+  const from = flyTo(g, 0);
+  assert.ok(seen(g, 'hoop', from));
+  assert.ok(!seen(g, 'hoopPrize', from));
+  flyTo(g, 1);                                        // the flaming one
+  assert.strictEqual(evs(g, 'flaming').length, 1);
+  assert.ok(!seen(g, 'hoopPrize'));
+  assert.strictEqual(g.st.hoopPrizes, 0);
+  assert.deepStrictEqual(plain(g.st.hoopPrize), before);
+  assert.strictEqual(evs(g, 'superJackpot').length, 2);
+  assert.ok(g.st.score >= 3 * (2 * A.superJackpot));
+  // the Finale is over: a Hoop pays its prize again
+  g.st.wiz = null;
+  g.st.mb = false;
+  g.st.flame = 2;
+  const from2 = flyTo(g, 0);
+  assert.strictEqual(evs(g, 'hoopPrize', from2)[0].v, before[0]);
+});
+
+test('Hoop prizes: in a Juggling Act a Hoop still collects its prize (spot starts Spotlight, which does not stack)', function () {
+  const g = game();
+  const A = g.sim.awards;
+  multiball(g);
+  g.st.flame = 0;
+  const from = collect(g, 1, 'spot');
+  assert.strictEqual(evs(g, 'jackpot', from).length, 1);
+  assert.strictEqual(g.st.spot > 19, true);
+  assert.strictEqual(g.st.score, 2 * (A.jackpot + A.hoop));
+  const b = g.st.score;
+  g.sim.pts(100);
+  assert.strictEqual(g.st.score - b, 200, 'multiball and Spotlight do not stack');
+});
+
+/* ---------- Hat Trick ---------- */
+
+test('Hat Trick: a ball through a Hoop sets that Hoop\'s st.hat only; the same Hoop again adds nothing', function () {
+  const g = game();
+  g.st.flame = 2;
+  assert.deepStrictEqual(plain(g.st.hat), [false, false, false]);
+  collect(g, 1, 'saver');
+  assert.deepStrictEqual(plain(g.st.hat), [false, true, false]);
+  collect(g, 1, 'saver');
+  collect(g, 1, 'saver');
+  assert.deepStrictEqual(plain(g.st.hat), [false, true, false]);
+  assert.strictEqual(g.st.hats, 0);
+  assert.ok(!seen(g, 'hatTrick'));
+  collect(g, 0, 'saver');
+  assert.deepStrictEqual(plain(g.st.hat), [true, true, false]);
+  assert.strictEqual(g.st.hats, 0);
+});
+
+test('Hat Trick: all three Hoops, in any order: AW.hatTrick, a count, the Prize Wheel spins, the three start over', function () {
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  orders.forEach(function (o) {
+    const g = game();
+    const A = g.sim.awards;
+    ringUpState(g);                                   // so the balloon prize pays AW.hoop again
+    g.st.flame = 5;                                   // no Hoop is on fire (out of range on purpose)
+    setPrizes(g, 'saver', 'net', 'balloon');          // saver pays nothing; net (lit) and balloon (Ringmaster up) pay AW.hoop again
+    collect(g, o[0]);
+    collect(g, o[1]);
+    assert.strictEqual(g.st.hats, 0);
+    forcePrize(g, 'points');
+    const from = g.log.length;
+    collect(g, o[2]);
+    const ht = evs(g, 'hatTrick', from);
+    assert.strictEqual(ht.length, 1, 'order ' + o);
+    assert.strictEqual(ht[0].v, 1, 'hatTrick n');
+    assert.strictEqual(g.st.hats, 1);
+    assert.deepStrictEqual(plain(g.st.hat), [false, false, false], 'starts over');
+    const names = g.log.slice(from).map(function (e) { return e.t; });
+    assert.ok(names.indexOf('hatTrick') < names.indexOf('prize'), 'the Prize Wheel spins after');
+    assert.strictEqual(evs(g, 'prize', from)[0].v, 'points');
+    assert.strictEqual(g.st.prizes, 1);
+    // three Hoops (1500), net and balloon pay again (2 x 1500), the trick, the wheel's points
+    assert.strictEqual(g.st.score, 3 * A.hoop + 2 * A.hoop + A.hatTrick + A.prizePoints, 'order ' + o);
+  });
+});
+
+test('Hat Trick: it starts over, so a second one needs all three Hoops again', function () {
+  const g = game();
+  g.st.flame = 5;
+  [0, 1, 2].forEach(function (i) { collect(g, i, 'saver'); });
+  assert.strictEqual(g.st.hats, 1);
+  collect(g, 0, 'saver');
+  collect(g, 1, 'saver');
+  collect(g, 1, 'saver');
+  assert.strictEqual(g.st.hats, 1, 'two Hoops and a repeat are not a Hat Trick');
+  collect(g, 2, 'saver');
+  assert.strictEqual(g.st.hats, 2);
+  assert.deepStrictEqual(evs(g, 'hatTrick').map(function (e) { return e.v; }), [1, 2]);
+  assert.strictEqual(g.st.prizes, 2);
+});
+
+test('Hat Trick: the flaming Hoop counts too', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 1;
+  flyTo(g, 1);                                        // the flaming one
+  assert.deepStrictEqual(plain(g.st.hat), [false, true, false]);
+  assert.strictEqual(evs(g, 'flaming').length, 1);
+  g.st.flame = 1;
+  collect(g, 0, 'saver');
+  forcePrize(g, 'points');
+  const before = g.st.score;
+  collect(g, 2, 'saver');
+  assert.strictEqual(g.st.hats, 1);
+  assert.strictEqual(g.st.score - before, A.hoop + A.hatTrick + A.prizePoints);
+});
+
+test('Hat Trick: the three Hoops can be hit over several balls', function () {
+  const g = game();
+  g.st.flame = 5;
+  collect(g, 0, 'saver');
+  collect(g, 1, 'saver');
+  assert.strictEqual(g.st.ball, 1);
+  endBall(g);                                         // (the saver prize gave a ball saver: put it away)
+  assert.strictEqual(g.st.ball, 2);
+  assert.deepStrictEqual(plain(g.st.hat), [true, true, false], 'kept over the ball change');
+  assert.strictEqual(g.st.hats, 0);
+  collect(g, 2, 'saver');
+  assert.strictEqual(g.st.hats, 1);
+  assert.deepStrictEqual(plain(g.st.hat), [false, false, false]);
+  assert.strictEqual(evs(g, 'hatTrick').length, 1);
+  // and it keeps counting on the last ball
+  endBall(g);
+  [0, 1].forEach(function (i) { collect(g, i, 'saver'); });
+  endBall(g);
+  assert.ok(g.st.over);
+  assert.deepStrictEqual(plain(g.st.hat), [true, true, false], 'a game that ends part-way keeps its count until the next game');
+  g.sim.newGame();
+  assert.deepStrictEqual(plain(g.st.hat), [false, false, false]);
+  assert.strictEqual(g.st.hats, 0);
+});
+
+test('Hat Trick: in a Grand Finale (any mode) it counts and pays AW.hatTrick x3', function () {
+  const g = game();
+  const A = g.sim.awards;
+  multiball(g);
+  g.st.wiz = { t: 40, jack: 0 };
+  g.st.flame = 5;
+  flyTo(g, 0);
+  flyTo(g, 1);
+  assert.deepStrictEqual(plain(g.st.hat), [true, true, false], 'no Hoop prizes there, but the Hoops count');
+  forcePrize(g, 'points');
+  const before = g.st.score;
+  flyTo(g, 2);
+  assert.strictEqual(g.st.hats, 1);
+  assert.strictEqual(g.st.score - before, 3 * (A.superJackpot + A.hoop + A.hatTrick + A.prizePoints));
+  assert.ok(!seen(g, 'hoopPrize'));
+  assert.strictEqual(evs(g, 'prize').length, 1);
+});
+
+test('Hat Trick: its Prize Wheel never gives a lock in a multiball', function () {
+  const kinds = {};
+  for (let u = 0.01; u < 1; u += 0.05) {
+    const g = game();
+    multiball(g);
+    g.st.flame = 5;
+    g.st.hat = [true, true, false];
+    setPrize(g, 2, 'saver');
+    fixRandom(g, u);
+    flyTo(g, 2);
+    evs(g, 'prize').forEach(function (e) { kinds[e.v] = true; });
+    assert.strictEqual(g.st.locks, 0);
+  }
+  assert.ok(kinds.points && Object.keys(kinds).length >= 3, 'the wheel spun: ' + Object.keys(kinds));
+  assert.ok(!kinds.lock, 'lock is not offered in a multiball');
+});
+
+test('Hat Trick: a lock from its Prize Wheel can start the Juggling Act right as the cannonball lands', function () {
+  const g = game();
+  const A = g.sim.awards;
+  g.st.flame = 1;
+  g.st.locks = 2;
+  g.st.hat = [true, true, false];
+  setPrize(g, 2, 'saver');
+  forcePrize(g, 'lock');
+  const from = g.log.length;
+  flyTo(g, 2);
+  const names = g.log.slice(from).map(function (e) { return e.t; });
+  ['hoop', 'hoopPrize', 'hatTrick', 'prize', 'lock', 'jugglingStart'].forEach(function (n, i, a) {
+    assert.ok(names.indexOf(n) >= 0, n + ' is missing: ' + names);
+    if (i) assert.ok(names.indexOf(n) > names.indexOf(a[i - 1]), n + ' comes after ' + a[i - 1] + ': ' + names);
+  });
+  assert.ok(!seen(g, 'jackpot', from), 'the Hoop landed before the multiball: no jackpot');
+  assert.strictEqual(evs(g, 'lock', from)[0].v, 3);
+  assert.strictEqual(g.st.mb, true);
+  assert.strictEqual(g.st.locks, 0);
+  assert.strictEqual(g.st.juggles, 1);
+  assert.strictEqual(g.st.hats, 1);
+  assert.deepStrictEqual(plain(g.st.hat), [false, false, false]);
+  assert.strictEqual(g.st.queue + g.sim.balls.length, 3);
+  assert.ok(g.sim.balls.length <= 2, 'the queued balls come one at a time');
+  assert.strictEqual(g.st.score, A.hoop + A.hatTrick + 3 * A.lock + A.letter, 'all paid before the multiball (x1)');
+  // and the game carries on: the balls come, nothing throws, nothing is stuck
+  assert.ok(run(g, 8, function () { return g.st.queue === 0; }), 'the queued balls arrive');
+  assert.strictEqual(g.sim.balls.length, 3);
+  run(g, 2);
+  assert.strictEqual(g.st.mode, 'juggling');
+  assert.ok(Number.isFinite(g.st.score));
+  assert.strictEqual(evs(g, 'jugglingStart').length, 1);
+  assert.ok(g.sim.balls.every(function (b) { return Number.isFinite(b.x) && Number.isFinite(b.y); }));
+});
+
+test('Hat Trick: a lock prize from the Hoop and a lock from the Hat Trick wheel on the same shot (locks 1 -> 3)', function () {
+  const g = game();
+  g.st.flame = 1;
+  g.st.locks = 1;
+  g.st.hat = [true, true, false];
+  setPrize(g, 2, 'lock');
+  forcePrize(g, 'lock');
+  const from = g.log.length;
+  flyTo(g, 2);
+  assert.deepStrictEqual(evs(g, 'lock', from).map(function (e) { return e.v; }), [2, 3]);
+  assert.strictEqual(evs(g, 'jugglingStart').length, 1);
+  assert.strictEqual(g.st.locks, 0);
+  assert.strictEqual(g.st.mb, true);
+});
+
+/* ---------- Tonight's Act ---------- */
+
+test('Tonight: the first launch of a ball starts one of the four Acts for actDef.t seconds', function () {
+  const g = game();
+  assert.strictEqual(g.st.tonight, null);
+  assert.ok(g.sim.launch(0.3));
+  frame(g);
+  const e = evs(g, 'tonightStart');
+  assert.strictEqual(e.length, 1);
+  assert.ok(g.sim.actDef.kinds.indexOf(e[0].v) >= 0, 'kind ' + e[0].v);
+  assert.strictEqual(g.st.tonight, e[0].v);
+  assert.ok(g.st.tonightT > g.sim.actDef.t - 0.1 && g.st.tonightT <= g.sim.actDef.t, 'tonightT ' + g.st.tonightT);
+  assert.strictEqual(g.st.tonights, 1);
+});
+
+test('Tonight: every Act can come up (over many seeds), and the first one of a game is random', function () {
+  const kinds = {};
+  for (let seed = 1; seed <= 60; seed++) {
+    const g = game(seed);
+    g.sim.launch(0.3);
+    kinds[g.st.tonight] = (kinds[g.st.tonight] || 0) + 1;
+  }
+  assert.deepStrictEqual(Object.keys(kinds).sort(), ['drums', 'fire', 'lion', 'wire']);
+  Object.keys(kinds).forEach(function (k) { assert.ok(kinds[k] >= 5, k + ' only ' + kinds[k] + ' of 60'); });
+});
+
+test('Tonight: nothing starts before the first launch, and a game\'s first Act can be the same as the last game\'s', function () {
+  const g = game();
+  run(g, 1);
+  assert.strictEqual(g.st.tonight, null);
+  assert.strictEqual(g.st.tonights, 0);
+  fixRandom(g, 0);
+  g.sim.launch(0.3);
+  assert.strictEqual(g.st.tonight, 'lion');
+  g.sim.newGame();
+  assert.strictEqual(g.st.tonight, null);
+  assert.strictEqual(g.st.tonights, 0);
+  g.sim.launch(0.3);
+  assert.strictEqual(g.st.tonight, 'lion', 'a new game forgets the last Act');
+  assert.strictEqual(g.st.tonights, 1);
+});
+
+test('Tonight: never the same Act twice running (three balls, extreme random numbers)', function () {
+  [[0, ['lion', 'drums', 'wire']], [0.99, ['fire', 'wire', 'fire']]].forEach(function (c) {
+    const g = game();
+    fixRandom(g, c[0]);
+    const got = [];
+    for (let ball = 1; ball <= 3; ball++) {
+      assert.ok(g.sim.launch(0.3));
+      got.push(g.st.tonight);
+      if (ball < 3) { endBall(g); assert.strictEqual(g.st.ball, ball + 1); }
+    }
+    assert.deepStrictEqual(got, c[1], 'random ' + c[0]);
+  });
+  // and over many seeds, with a Ringmaster who is not up, 8 balls (extra balls) never repeat
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = game(seed);
+    let last = '';
+    for (let n = 0; n < 6; n++) {
+      g.st.ball = 1;
+      g.st.extra = 1;
+      g.sim.launch(0.3);
+      assert.notStrictEqual(g.st.tonight, last, 'seed ' + seed + ' ball ' + n);
+      last = g.st.tonight;
+      endBall(g);
+    }
+  }
+});
+
+test('Tonight: Lion Tamer is not picked while the Ringmaster is up', function () {
+  const g = game();
+  ringUpState(g);
+  fixRandom(g, 0);
+  g.sim.launch(0.3);
+  assert.strictEqual(g.st.tonight, 'drums', 'the first Act that is allowed');
+  for (let seed = 1; seed <= 40; seed++) {
+    const h = game(seed);
+    ringUpState(h);
+    h.sim.launch(0.3);
+    assert.notStrictEqual(h.st.tonight, 'lion', 'seed ' + seed);
+  }
+});
+
+test('Tonight: Lion Tamer is not picked while the Balloons are on their way back', function () {
+  const g = game();
+  backState(g);
+  addBallAt(g, g.sim.lane.x, g.sim.lane.y);
+  fixRandom(g, 0);
+  assert.ok(g.sim.launch(0.3));
+  assert.strictEqual(g.st.tonight, 'drums');
+  const h = game(3);
+  backState(h);
+  addBallAt(h, h.sim.lane.x, h.sim.lane.y);
+  h.sim.launch(0.3);
+  assert.notStrictEqual(h.st.tonight, 'lion');
+});
+
+test('Tonight: it ends with tonightEnd when its time runs out, and the clock only runs while a ball is in play', function () {
+  const g = game();
+  launchAct(g, 'drums');
+  frame(g);
+  // the ball is back in the shooter lane: not in play, the clock stands still
+  const b = ball0(g);
+  for (let i = 0; i < 360; i++) { put(b, g.sim.lane.x, g.sim.lane.y, 0, 0); frame(g); }
+  assert.strictEqual(g.st.tonight, 'drums');
+  assert.ok(g.st.tonightT > g.sim.actDef.t - 0.1, 'tonightT ' + g.st.tonightT);
+  // in play: it runs down and ends after actDef.t seconds
+  quiet(b);
+  const c0 = g.sim.clock();
+  assert.ok(!idle(g, g.sim.actDef.t - 1, function () { return seen(g, 'tonightEnd'); }), 'ended early');
+  assert.strictEqual(g.st.tonight, 'drums');
+  assert.ok(g.st.tonightT > 0 && g.st.tonightT < 1.1, 'tonightT ' + g.st.tonightT);
+  assert.ok(idle(g, 2, function () { return seen(g, 'tonightEnd'); }), 'never ended');
+  const e = evs(g, 'tonightEnd');
+  assert.strictEqual(e.length, 1);
+  assert.strictEqual(e[0].v, 'drums', 'tonightEnd carries the kind');
+  assert.ok(Math.abs(e[0].c - c0 - g.sim.actDef.t) < 0.1, 'ended after ' + (e[0].c - c0) + ' s of play');
+  assert.strictEqual(g.st.tonight, null);
+  assert.strictEqual(g.st.tonightT, 0);
+  run(g, 0.5);
+  assert.strictEqual(evs(g, 'tonightEnd').length, 1, 'only once');
+});
+
+test('Tonight: it ends with the ball (before the next ball starts), and the next ball gets a new Act', function () {
+  const g = game();
+  launchAct(g, 'wire');
+  frame(g);
+  const first = g.st.tonight;
+  endBall(g);
+  assert.strictEqual(evs(g, 'tonightEnd').length, 1);
+  assert.strictEqual(evs(g, 'tonightEnd')[0].v, first);
+  assert.strictEqual(g.st.tonight, null);
+  assert.strictEqual(g.st.tonightT, 0);
+  const names = g.log.map(function (e) { return e.t; });
+  assert.ok(names.indexOf('bonus') < names.indexOf('tonightEnd'));
+  assert.ok(names.indexOf('tonightEnd') < names.indexOf('drain'));
+  assert.strictEqual(g.st.ball, 2);
+  assert.strictEqual(g.st.tonight, null, 'nothing runs before the new ball is launched');
+  run(g, 1);
+  assert.strictEqual(g.st.tonight, null);
+  g.sim.launch(0.3);
+  frame(g);
+  assert.strictEqual(evs(g, 'tonightStart').length, 2);
+  assert.strictEqual(g.st.tonights, 2);
+  assert.notStrictEqual(g.st.tonight, first);
+});
+
+test('Tonight: it ends with the last ball too (before the game is over)', function () {
+  const g = game();
+  g.st.ball = 3;
+  launchAct(g, 'fire');
+  endBall(g);
+  assert.ok(g.st.over);
+  const names = g.log.map(function (e) { return e.t; });
+  assert.ok(names.indexOf('tonightEnd') >= 0 && names.indexOf('tonightEnd') < names.indexOf('over'));
+  assert.strictEqual(g.st.tonight, null);
+});
+
+test('Tonight: a saved ball that is plunged again does not start another Act, and the Act goes on', function () {
+  const g = game();
+  launchAct(g, 'wire');
+  run(g, 0.5);
+  const t0 = g.st.tonightT;
+  assert.ok(g.st.save > 0);
+  lose(g);
+  assert.ok(seen(g, 'save'), 'the ball saver gave the ball back');
+  assert.strictEqual(g.st.tonight, 'wire', 'the Act is still on');
+  assert.ok(g.sim.launch(0.3), 'plunged again');
+  run(g, 0.2);
+  assert.strictEqual(evs(g, 'tonightStart').length, 1);
+  assert.strictEqual(g.st.tonights, 1);
+  assert.strictEqual(g.st.tonight, 'wire');
+  assert.ok(g.st.tonightT <= t0 && g.st.tonightT > t0 - 1, 'the clock was not reset: ' + g.st.tonightT + ' from ' + t0);
+});
+
+test('Tonight: the balls a multiball launches do not restart it (Juggling Act and Grand Finale)', function () {
+  const g = game();
+  launchAct(g, 'drums');
+  run(g, 0.2);
+  g.st.locks = 2;
+  intoJuggler(g);
+  assert.ok(seen(g, 'jugglingStart'));
+  assert.ok(run(g, 6, function () { return g.st.queue === 0; }));
+  assert.ok(evs(g, 'launch').length >= 3, 'the queued balls were launched');
+  assert.strictEqual(evs(g, 'tonightStart').length, 1);
+  assert.strictEqual(g.st.tonights, 1);
+  assert.strictEqual(g.st.tonight, 'drums');
+  assert.ok(g.st.tonightT > 0 && g.st.tonightT < g.sim.actDef.t);
+  // a Grand Finale started from the Cannon, on another ball
+  const h = game();
+  launchAct(h, 'wire');
+  run(h, 0.2);
+  h.st.wizLit = true;
+  intoCannon(h);
+  assert.ok(seen(h, 'wizardStart'));
+  assert.ok(run(h, 6, function () { return h.st.queue === 0; }));
+  assert.strictEqual(evs(h, 'tonightStart').length, 1);
+  assert.strictEqual(h.st.tonight, 'wire', 'the Act goes on in the Finale');
+});
+
+test('Tonight: an extra ball is a new ball: it gets a new Act', function () {
+  const g = game();
+  launchAct(g, 'wire');
+  const first = g.st.tonight;
+  g.st.extra = 1;
+  endBall(g);
+  assert.ok(seen(g, 'shootAgain'));
+  assert.strictEqual(g.st.ball, 1, 'the same ball number again');
+  assert.strictEqual(evs(g, 'tonightEnd').length, 1);
+  assert.strictEqual(g.st.tonight, null);
+  g.sim.launch(0.3);
+  frame(g);
+  assert.strictEqual(evs(g, 'tonightStart').length, 2);
+  assert.notStrictEqual(g.st.tonight, first);
+  assert.strictEqual(g.st.tonights, 2);
+});
+
+/* --- Lion Tamer --- */
+
+test('Tonight: Lion Tamer sweeps the Balloons away quietly and brings the Ringmaster up', function () {
+  const g = game();
+  g.st.balloons[0] = true; g.sim.balloons[0].off = true;       // one is already gone
+  launchAct(g, 'lion');
+  frame(g);
+  assert.strictEqual(g.st.tonight, 'lion');
+  assert.deepStrictEqual(plain(g.st.balloons), [true, true, true]);
+  assert.ok(g.sim.balloons.every(function (c) { return c.off; }));
+  assert.ok(!seen(g, 'balloon'), 'no balloon events');
+  assert.strictEqual(g.st.score, 0, 'no points');
+  assert.strictEqual(g.st.lit, 0, 'no balloons letter');
+  assert.strictEqual(g.st.acts, 0);
+  assert.strictEqual(g.st.ringUp, true);
+  assert.strictEqual(g.sim.ring.off, false);
+  assert.strictEqual(g.st.ringHits, 0);
+  assert.strictEqual(evs(g, 'ringUp').length, 1);
+  const names = g.log.map(function (e) { return e.t; });
+  assert.ok(names.indexOf('tonightStart') < names.indexOf('ringUp'));
+});
+
+test('Tonight: Lion Tamer: the Ringmaster\'s hits pay AW.ring x2, and beating him works as usual', function () {
+  const g = game();
+  const A = g.sim.awards;
+  launchAct(g, 'lion');
+  frame(g);
+  quiet(ball0(g));
+  forcePrize(g, 'saver');
+  let before = g.st.score;
+  assert.strictEqual(hitRing(g, 300), 1);
+  assert.strictEqual(g.st.score - before, 2 * A.ring);
+  before = g.st.score;
+  hitRing(g, 300);
+  assert.strictEqual(g.st.score - before, 2 * A.ring);
+  before = g.st.score;
+  hitRing(g, 300);
+  assert.strictEqual(g.st.score - before, 2 * A.ring + A.beaten + A.letter, 'the beating hit pays x2 too; beaten is not doubled');
+  assert.strictEqual(evs(g, 'ringBeaten').length, 1);
+  assert.strictEqual(g.st.beaten, 1);
+  assert.strictEqual(g.st.ringUp, false);
+  assert.strictEqual(evs(g, 'prize').length, 1, 'the Prize Wheel spins');
+  assert.strictEqual(evs(g, 'prize')[0].v, 'saver');
+  assert.strictEqual(g.st.letters[2], true, 'the R is lit');
+  assert.strictEqual(evs(g, 'letter')[0].v, 2);
+  // the Balloons come back
+  assert.ok(run(g, 1, function () { return seen(g, 'balloonsBack'); }), 'the Balloons are back');
+  assert.ok(g.sim.balloons.every(function (c) { return !c.off; }));
+  assert.deepStrictEqual(plain(g.st.balloons), [false, false, false]);
+});
+
+test('Tonight: Lion Tamer: after the Ringmaster is beaten the balloons letter can still be won', function () {
+  const g = game();
+  const A = g.sim.awards;
+  launchAct(g, 'lion');
+  frame(g);
+  quiet(ball0(g));
+  forcePrize(g, 'saver');
+  beatRing(g);
+  run(g, 1, function () { return seen(g, 'balloonsBack'); });
+  quiet(ball0(g));
+  assert.strictEqual(g.st.letters[4], false);
+  const before = g.st.score;
+  popAllBalloons(g);
+  assert.strictEqual(evs(g, 'balloon').length, 3, 'three real Balloons now');
+  assert.strictEqual(g.st.letters[4], true);
+  assert.strictEqual(g.st.lit, 2, 'R and U');
+  assert.strictEqual(g.st.score - before, 3 * A.balloon + A.letter * 2);
+  assert.strictEqual(g.st.ringUp, true, 'and the Ringmaster is up again');
+  assert.strictEqual(evs(g, 'ringUp').length, 2);
+  assert.strictEqual(g.st.tonight, 'lion', 'still Lion Tamer');
+  const b2 = g.st.score;
+  hitRing(g, 300);
+  assert.strictEqual(g.st.score - b2, 2 * A.ring);
+});
+
+test('Tonight: Lion Tamer ends with its time: the Ringmaster stays up, his hits pay AW.ring again, and he can still be beaten', function () {
+  const g = game();
+  const A = g.sim.awards;
+  launchAct(g, 'lion');
+  frame(g);
+  quiet(ball0(g));
+  assert.ok(idle(g, g.sim.actDef.t + 1, function () { return seen(g, 'tonightEnd'); }));
+  assert.strictEqual(evs(g, 'tonightEnd')[0].v, 'lion');
+  assert.strictEqual(g.st.ringUp, true);
+  assert.ok(g.sim.balloons.every(function (c) { return c.off; }));
+  let before = g.st.score;
+  hitRing(g, 300);
+  assert.strictEqual(g.st.score - before, A.ring, 'x1 now');
+  forcePrize(g, 'saver');
+  hitRing(g, 300);
+  hitRing(g, 300);
+  assert.strictEqual(g.st.beaten, 1);
+  assert.ok(run(g, 1, function () { return seen(g, 'balloonsBack'); }), 'nothing is stuck: the Balloons come back');
+});
+
+test('Tonight: Lion Tamer, with the ball lost: the next ball starts with the Ringmaster still up (no stuck state)', function () {
+  const g = game();
+  launchAct(g, 'lion');
+  frame(g);
+  endBall(g);
+  assert.strictEqual(g.st.ball, 2);
+  assert.strictEqual(g.st.ringUp, true);
+  assert.strictEqual(g.sim.ring.off, false);
+  forcePrize(g, 'saver');
+  beatRing(g);
+  assert.strictEqual(g.st.beaten, 1);
+  assert.ok(run(g, 1, function () { return seen(g, 'balloonsBack'); }));
+});
+
+/* --- Drum Roll --- */
+
+test('Tonight: Drum Roll: the Drums pay AW.bumper x actDef.drums, the Carousel AW.carousel x actDef.drums', function () {
+  const g = game();
+  const A = g.sim.awards, d = g.sim.actDef.drums;
+  launchAct(g, 'drums');
+  frame(g);
+  const b = ball0(g), c = g.sim.bumpers[0];
+  put(b, c.x, c.y + c.r + 9.5, 0, -300);
+  b.hold = 0;
+  const before = g.st.score;
+  assert.ok(run(g, 0.2, function () { return seen(g, 'bumper'); }));
+  assert.strictEqual(g.st.score - before, A.bumper * d);
+  assert.strictEqual(g.st.bumps, 1);
+  quiet(b);
+  const car = g.sim.carousel, from = g.st.score;
+  for (let i = 0; i < Math.round(1.5 / DT); i++) { put(b, car.x, car.y - 28, 0, 0); frame(g); }
+  assert.ok(g.st.rides >= 1);
+  assert.strictEqual(g.st.score - from, A.carousel * d * g.st.rides);
+  // other scores are not multiplied
+  quiet(b);
+  const t0 = g.st.score;
+  rollTop(g, 0);
+  assert.strictEqual(g.st.score - t0, A.topLane);
+});
+
+test('Tonight: Drum Roll is over when the Act is: the Drums pay AW.bumper again', function () {
+  const g = game();
+  const A = g.sim.awards;
+  launchAct(g, 'drums');
+  frame(g);
+  quiet(ball0(g));
+  assert.ok(idle(g, g.sim.actDef.t + 1, function () { return seen(g, 'tonightEnd'); }));
+  const c = g.sim.bumpers[1], b = ball0(g);
+  put(b, c.x, c.y + c.r + 9.5, 0, -300);
+  const before = g.st.score;
+  assert.ok(run(g, 0.2, function () { return evs(g, 'bumper').length > 0; }));
+  assert.strictEqual(g.st.score - before, A.bumper);
+});
+
+test('Tonight: Drum Roll is multiplied by scoreX once: bonus multiplier, multiball, Spotlight and Grand Finale', function () {
+  const A = game().sim.awards, d = game().sim.actDef.drums;
+  function bump(setup) {
+    const g = game();
+    launchAct(g, 'drums');
+    frame(g);
+    quiet(ball0(g));
+    setup(g);
+    const c = g.sim.bumpers[0], b = ball0(g);
+    put(b, c.x, c.y + c.r + 9.5, 0, -300);
+    const before = g.st.score;
+    assert.ok(run(g, 0.2, function () { return seen(g, 'bumper'); }));
+    return g.st.score - before;
+  }
+  assert.strictEqual(bump(function (g) { g.st.mult = 3; }), A.bumper * d * 3, 'bonus multiplier x3');
+  assert.strictEqual(bump(function (g) { g.st.spot = 10; }), A.bumper * d * 2, 'Spotlight x2');
+  assert.strictEqual(bump(function (g) { g.st.mult = 2; g.st.spot = 10; }), A.bumper * d * 2 * 2, 'bonus multiplier x2 and Spotlight');
+  assert.strictEqual(bump(function (g) { multiball(g); }), A.bumper * d * 2, 'multiball x2');
+  assert.strictEqual(bump(function (g) { multiball(g); g.st.spot = 10; g.st.mult = 2; }), A.bumper * d * 2 * 2, 'multiball and Spotlight do not stack');
+  assert.strictEqual(bump(function (g) { multiball(g); g.st.wiz = { t: 30, jack: 0 }; g.st.spot = 10; }), A.bumper * d * 3, 'Grand Finale x3');
+});
+
+/* --- High Wire --- */
+
+test('Tonight: High Wire: every ramp is a Catch, the first one counts as chain 2', function () {
+  const g = game();
+  const A = g.sim.awards;
+  launchAct(g, 'wire');
+  frame(g);
+  g.st.tonightT = 100;                  // so a slow test does not run the Act out
+  const before = g.st.score;
+  doRamp(g);
+  const c = evs(g, 'catch');
+  assert.strictEqual(c.length, 1, 'the first ramp is a Catch');
+  assert.strictEqual(c[0].v, 2, 'chain 2');
+  assert.strictEqual(g.st.chain, 2);
+  assert.strictEqual(g.st.catches, 1);
+  assert.strictEqual(g.st.letters[3], true, 'the trapeze letter');
+  assert.strictEqual(g.st.score - before, A.ramp + A.catch * 1 + A.letter * 1);
+  assert.strictEqual(evs(g, 'trapeze')[0].v, 1);
+  assert.strictEqual(g.st.spot, 0);
+});
+
+test('Tonight: High Wire does not need the ramps to be close together', function () {
+  const g = game();
+  launchAct(g, 'wire');
+  frame(g);
+  g.st.tonightT = 100;
+  doRamp(g);
+  idle(g, g.sim.trapDef.t + 5);
+  const n = evs(g, 'catch').length;
+  doRamp(g);
+  assert.ok(g.st.tonight === 'wire', 'still on');
+  assert.strictEqual(evs(g, 'catch').length, n + 1, 'a late ramp is a Catch too');
+});
+
+test('Tonight: High Wire followed by a Triple: the chain reaches 3 on the second ramp, which starts Spotlight and ends the chain', function () {
+  const g = game();
+  const A = g.sim.awards;
+  launchAct(g, 'wire');
+  frame(g);
+  g.st.tonightT = 100;
+  doRamp(g);
+  assert.strictEqual(g.st.spot, 0);
+  const before = g.st.score;
+  doRamp(g);
+  assert.strictEqual(evs(g, 'catch')[1].v, 3, 'chain 3');
+  assert.strictEqual(evs(g, 'spotStart').length, 1, 'Spotlight starts');
+  assert.ok(g.st.spot > 0);
+  assert.strictEqual(g.st.chain, 0);
+  assert.strictEqual(g.st.score - before, A.ramp + A.catch * 2);
+  // the next ramp starts again at chain 2
+  doRamp(g);
+  assert.strictEqual(evs(g, 'catch')[2].v, 2);
+  assert.strictEqual(g.st.chain, 2);
+});
+
+test('Tonight: after High Wire ends the ramps are normal again', function () {
+  const g = game();
+  launchAct(g, 'wire');
+  frame(g);
+  quiet(ball0(g));
+  assert.ok(idle(g, g.sim.actDef.t + 1, function () { return seen(g, 'tonightEnd'); }));
+  doRamp(g);
+  assert.ok(!seen(g, 'catch'), 'a lone ramp is no Catch');
+  assert.strictEqual(g.st.chain, 1);
+});
+
+/* --- Ring of Fire --- */
+
+test('Tonight: Ring of Fire: every Hoop pays as the flaming one, lights the cannon letter once and gives no prize', function () {
+  const g = game();
+  const A = g.sim.awards;
+  launchAct(g, 'fire');
+  frame(g);
+  g.st.tonightT = 100;
+  g.st.flame = 1;
+  const prizes = plain(g.st.hoopPrize);
+  let before = g.st.score;
+  flyTo(g, 0);
+  assert.strictEqual(g.st.score - before, A.flaming + A.letter, 'flaming, and the C');
+  assert.strictEqual(g.st.letters[0], true);
+  assert.strictEqual(g.st.flame, 1, 'the real fire only moves when the real flaming Hoop is hit');
+  before = g.st.score;
+  flyTo(g, 2);
+  assert.strictEqual(g.st.score - before, A.flaming, 'a letter already lit: no new letter');
+  assert.strictEqual(g.st.flame, 1);
+  assert.ok(!seen(g, 'hoop') && !seen(g, 'hoopPrize'));
+  assert.strictEqual(g.st.hoopPrizes, 0);
+  assert.deepStrictEqual(plain(g.st.hoopPrize), prizes);
+  assert.strictEqual(g.st.flames, 2);
+  assert.strictEqual(g.st.hoops, 2);
+  assert.strictEqual(evs(g, 'flaming').length, 2);
+  assert.strictEqual(evs(g, 'letter').length, 1);
+  // the real flaming Hoop: it moves now (the Hat Trick's wheel is forced to points)
+  forcePrize(g, 'points');
+  flyTo(g, 1);
+  assert.notStrictEqual(g.st.flame, 1);
+  assert.strictEqual(g.st.hats, 1, 'all three Hoops: a Hat Trick');
+  assert.strictEqual(g.st.acts, 3);
+});
+
+test('Tonight: Ring of Fire pays flaming after flaming, and Hoop prizes are back when it is over', function () {
+  const g = game();
+  launchAct(g, 'fire');
+  frame(g);
+  quiet(ball0(g));
+  g.st.flame = 1;
+  assert.ok(idle(g, g.sim.actDef.t + 1, function () { return seen(g, 'tonightEnd'); }));
+  const before = plain(g.st.hoopPrize);
+  const from = flyTo(g, 0);
+  assert.ok(seen(g, 'hoop', from) && !seen(g, 'flaming', from));
+  assert.strictEqual(evs(g, 'hoopPrize', from)[0].v, before[0]);
+});
+
+test('Tonight: Ring of Fire during a multiball: a jackpot and the flaming pay (x2) for every Hoop', function () {
+  const g = game();
+  const A = g.sim.awards;
+  launchAct(g, 'fire');
+  frame(g);
+  g.st.tonightT = 100;
+  quiet(ball0(g));
+  multiball(g);
+  g.st.flame = 1;
+  const before = g.st.score;
+  flyTo(g, 0);
+  assert.strictEqual(evs(g, 'jackpot').length, 1);
+  assert.ok(seen(g, 'flaming') && !seen(g, 'hoop') && !seen(g, 'hoopPrize'));
+  assert.strictEqual(g.st.score - before, 2 * (A.jackpot + A.flaming + A.letter));
+  assert.strictEqual(g.st.flame, 1, 'the real fire stays');
+  flyTo(g, 2);
+  assert.strictEqual(evs(g, 'jackpot').length, 2);
+  assert.strictEqual(g.st.jackpots, 2);
+  assert.strictEqual(g.st.tonight, 'fire');
+});
+
+/* --- the Grand Finale --- */
+
+test('Tonight: an Act running when the Grand Finale starts goes on, and ends with the ball together with the Finale', function () {
+  const g = game();
+  launchAct(g, 'drums');
+  frame(g);
+  g.st.wizLit = true;
+  setLetters(g, 6);
+  intoCannon(g);
+  assert.ok(seen(g, 'wizardStart'));
+  assert.strictEqual(g.st.tonight, 'drums');
+  // Drum Roll x the Finale's x3
+  const A = g.sim.awards, d = g.sim.actDef.drums;
+  const c = g.sim.bumpers[0], b = ball0(g);
+  g.st.cannon = null;
+  put(b, c.x, c.y + c.r + 9.5, 0, -300);
+  b.hold = 0; b.hole = null;
+  const before = g.st.score;
+  assert.ok(run(g, 0.2, function () { return seen(g, 'bumper'); }));
+  assert.strictEqual(g.st.score - before, A.bumper * d * 3);
+  // the Finale and the Act end with the ball
+  g.sim.balls.length = 0;
+  g.st.queue = 0;
+  g.st.mb = false;
+  g.st.save = 0;
+  frame(g);
+  const names = g.log.map(function (e) { return e.t; });
+  assert.ok(names.indexOf('wizardEnd') >= 0 && names.indexOf('tonightEnd') >= 0);
+  assert.ok(names.indexOf('wizardEnd') < names.indexOf('tonightEnd'));
+  assert.strictEqual(g.st.wiz, null);
+  assert.strictEqual(g.st.tonight, null);
+});
+
+test('Tonight: Ring of Fire in the Grand Finale: every Hoop is a super jackpot and flaming, with no prize and no letter', function () {
+  const g = game();
+  const A = g.sim.awards;
+  launchAct(g, 'fire');
+  frame(g);
+  g.st.tonightT = 100;
+  quiet(ball0(g));
+  multiball(g);
+  g.st.wiz = { t: 40, jack: 0 };
+  g.st.flame = 1;
+  const prizes = plain(g.st.hoopPrize);
+  const before = g.st.score;
+  flyTo(g, 0);
+  assert.strictEqual(evs(g, 'superJackpot').length, 1);
+  assert.ok(seen(g, 'flaming') && !seen(g, 'hoop') && !seen(g, 'hoopPrize'));
+  assert.strictEqual(g.st.score - before, 3 * (A.superJackpot + A.flaming), 'x3, and no letter in the Finale');
+  assert.strictEqual(g.st.lit, 0);
+  assert.strictEqual(g.st.hoopPrizes, 0);
+  assert.deepStrictEqual(plain(g.st.hoopPrize), prizes);
+  assert.strictEqual(g.st.hat[0], true);
+});
+
+test('Tonight: Lion Tamer in the Grand Finale pops the Balloons quietly (no points, no letter) and the Ringmaster comes up', function () {
+  const g = game();
+  g.st.wiz = { t: 40, jack: 0 };
+  g.st.mb = true;
+  launchAct(g, 'lion');
+  frame(g);
+  assert.strictEqual(g.st.tonight, 'lion');
+  assert.ok(!seen(g, 'balloon'));
+  assert.strictEqual(g.st.score, 0);
+  assert.strictEqual(g.st.ringUp, true);
+  const before = g.st.score;
+  hitRing(g, 300);
+  assert.strictEqual(g.st.score - before, 3 * 2 * g.sim.awards.ring, 'x3 Finale and x2 Lion Tamer');
 });
 
 /* ---------- determinism and soak ---------- */
@@ -2137,6 +3414,9 @@ function bot(seed, maxSecs) {
     if (st.score < lastScore) problem('score went down from ' + lastScore + ' to ' + st.score);
     lastScore = st.score;
     if (st.lit !== st.letters.filter(Boolean).length) problem('st.lit ' + st.lit + ' != letters ' + JSON.stringify(st.letters));
+    if (!allDifferent(Array.prototype.slice.call(st.hoopPrize))) problem('Hoop prizes ' + JSON.stringify(st.hoopPrize));
+    if (st.hat.length !== 3 || st.hat.every(Boolean)) problem('st.hat ' + JSON.stringify(st.hat));
+    if (st.tonight === null ? st.tonightT !== 0 : !(sim.actDef.kinds.indexOf(st.tonight) >= 0 && st.tonightT > 0 && st.tonightT <= sim.actDef.t)) problem('Tonight ' + st.tonight + ' ' + st.tonightT);
     for (let i = 0; i < sim.balls.length; i++) {
       const b = sim.balls[i];
       if (!Number.isFinite(b.x) || !Number.isFinite(b.y) || !Number.isFinite(b.vx) || !Number.isFinite(b.vy)) problem('ball is not finite');
@@ -2163,7 +3443,7 @@ test('determinism: the same seed and the same inputs give the same game', functi
 
 const SOAK_GAMES = 30;
 const WANT = ['bumper', 'launch', 'flip', 'topLane', 'bigLetter', 'lane', 'ramp', 'trapeze', 'hole', 'lock', 'kickout', 'carousel', 'wall', 'sling', 'drain', 'bonus', 'over', 'match',
-  'balloon', 'ringUp', 'ringHit', 'ringBeaten', 'prize', 'loaded', 'fire', 'hoop', 'flaming', 'bigDone', 'jugglingStart', 'wizardLit', 'wizardStart', 'wizardEnd', 'spotStart', 'extraBall', 'shootAgain', 'net'];
+  'balloon', 'ringUp', 'ringHit', 'ringBeaten', 'prize', 'loaded', 'fire', 'hoop', 'hoopPrize', 'tonightStart', 'tonightEnd', 'flaming', 'bigDone', 'jugglingStart', 'wizardLit', 'wizardStart', 'wizardEnd', 'spotStart', 'extraBall', 'shootAgain', 'net'];
 const soakTotals = {};
 
 test('soak: ' + SOAK_GAMES + ' random-flipping games: no NaN, nothing out of bounds, no stuck ball, every game ends', function () {
