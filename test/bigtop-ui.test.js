@@ -160,3 +160,31 @@ test('index.html redirects to the table in PIN_TABLES that pinballTable names', 
   assert.ok(m, 'no findPinTable lookup and location.replace(entry.href) after the pinballTable check');
   assert.ok(load.loadTables().tables.some(function (x) { return x.id === 'bigtop' && x.href === 'bigtop.html'; }), 'PIN_TABLES has no bigtop.html entry');
 });
+
+/* ---------- the newer rules show up in the art and the page ---------- */
+
+test('art.js handles the Hoop prize, Hat Trick and Tonight\'s Act events', function () {
+  const keys = artKeys();
+  ['hoopPrize', 'hatTrick', 'tonightStart', 'tonightEnd'].forEach(function (k) {
+    assert.ok(keys.indexOf(k) >= 0, 'no handler for ' + k);
+  });
+});
+
+test('art.js names every Hoop prize and every Tonight\'s Act the sim has', function () {
+  const simText = read('tables/bigtop/sim.js');
+  const prizes = /HOOP_PRIZES = \[([^\]]*)\]/.exec(simText)[1].match(/\w+/g);
+  const kinds = /kinds: \[([^\]]*)\]/.exec(simText)[1].match(/\w+/g);
+  assert.ok(prizes.length === 5 && kinds.length === 4, 'unexpected sim lists');
+  prizes.forEach(function (k) { assert.ok(new RegExp('\\b' + k + ':').test(artText.slice(artText.indexOf('HP_WORD = '), artText.indexOf('HP_WORD = ') + 400)), 'no Hoop word for ' + k); });
+  kinds.forEach(function (k) { assert.ok(new RegExp('\\b' + k + ':').test(artText.slice(artText.indexOf('ACT_NAME = '), artText.indexOf('ACT_NAME = ') + 400)), 'no act name for ' + k); });
+});
+
+test('the how-to text and the README say the Catch window is 15 seconds, not 8', function () {
+  const readme = read('README.md');
+  const sec = readme.slice(readme.indexOf('## Big Top rules'), readme.indexOf('## Put it on your iPhone'));
+  assert.ok(/within 15 seconds/.test(sec), 'README Big Top rules: no 15 second Catch');
+  assert.ok(!/within 8 seconds/.test(sec), 'README Big Top rules still says 8 seconds');
+  assert.ok(/15 seconds/.test(page), 'bigtop.html: no 15 second Catch');
+  ['Hat Trick', "Tonight's Act", 'Hoop prizes'].forEach(function (w) { assert.ok(sec.indexOf(w) >= 0, 'README Big Top rules lack ' + w); });
+  assert.ok(/Hat Trick/.test(page) && /Tonight/.test(page), 'bigtop.html lacks the Hat Trick or Tonight\'s Act lines');
+});
