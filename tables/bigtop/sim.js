@@ -42,6 +42,20 @@
      Spotlight      all scores x2 for spotDef.t seconds (it does not stack with a multiball). It ends with the ball.
      Cannon         +hoop for the Hoop the ball flies through; the flaming Hoop pays +flaming instead and the fire
                     moves to another Hoop.
+     Hoop prizes    each Hoop that is not on fire shows a prize (st.hoopPrize[i], all different), so aiming is a choice:
+                      saver (10 s ball saver), balloon (pops the next Balloon), lock (a Juggler lock),
+                      spot (Spotlight), net (Safety Net relit).
+                    A ball through it collects the prize (a prize that cannot be used just now pays +hoop again) and
+                    the Hoop gets a new one. No prizes in the Grand Finale; no lock prize in a multiball.
+     Hat Trick      a ball through each of the three Hoops (st.hat, any order, over the whole game): +hatTrick, the
+                    Prize Wheel spins, and the three start over.
+     Tonight's Act  the first launch of each ball starts one of actDef.kinds for actDef.t seconds (never the same one
+                    twice running). It ends with the ball.
+                      lion   Lion Tamer: the Balloons are swept away and the Ringmaster is up; his hits pay double
+                             (not picked while he is already up or the Balloons are on their way back)
+                      drums  Drum Roll: the Drums and the Carousel pay x actDef.drums
+                      wire   High Wire: every Trapeze ramp is a Catch
+                      fire   Ring of Fire: every Hoop is the flaming Hoop
      Balloons       +balloon each. The third one brings the Ringmaster up.
      Ringmaster     while he is up each hit pays +ring. ringDef.need hits beat him: +beaten, the Prize Wheel spins, he
                     goes down and the Balloons come back.
@@ -65,6 +79,8 @@
      balloons [bool x3] popped, ringUp, ringHits, beaten, prizes,
      locks, juggles (Juggling Acts started), jackpots,
      cannon null | {t seconds loaded, aim 0..2 hoop index, pos 0..2 fractional barrel position}, flame 0..2, hoops, flames,
+     hoopPrize [kind x3], hoopPrizes (collected), hat [bool x3], hats,
+     tonight null | 'lion' | 'drums' | 'wire' | 'fire', tonightT seconds left, tonights,
      ramps, chain, catches, spot seconds left, spots,
      big [bool x3], bigs, net, nets, rides, bumps,
      extraLit, extra, wizLit, wiz null | {t, jack}, wizards, skill (true while the launched ball is still in the lane),
@@ -81,6 +97,8 @@
      lock n x y          jugglingStart       jackpot n x y       superJackpot n x y (Grand Finale only)
      loaded 0 x y (a ball is in the Cannon)       fire i x y (fired at Hoop i)
      hoop i x y          flaming i x y (the flaming Hoop; 'hoop' does not fire with it)
+     hoopPrize kind x y (collected; fires after 'hoop')       hatTrick n (Hat Tricks so far)
+     tonightStart kind   tonightEnd kind
      trapeze n x y (n = ramps so far; the engine's 'ramp 0' fires with it)
      catch n x y (n = chain 2 or 3)       spotStart       spotEnd
      letter i n (letter i 0..5 just lit; x holds n = how many are lit now, 1..6)
@@ -103,6 +121,7 @@ function makeSim() {
     jackpot: 3000,
     superJackpot: 7500,
     hoop: 1500,
+    hatTrick: 6000,
     flaming: 4000,
     ramp: 1000,
     catch: 1500,
@@ -117,8 +136,10 @@ function makeSim() {
   var WORD = 'CIRCUS',
     ACTS = ['cannon', 'big', 'ringmaster', 'trapeze', 'balloons', 'juggler'],
     PRIZES = ['points', 'saver', 'spotlight', 'lock', 'net', 'extra'],
+    HOOP_PRIZES = ['saver', 'balloon', 'lock', 'spot', 'net'],
+    actDef = { t: 20, kinds: ['lion', 'drums', 'wire', 'fire'], drums: 5 },
     spotDef = { t: 20 },
-    trapDef = { t: 8 },
+    trapDef = { t: 15 },
     wizDef = { t: 40, save: 20 },
     ringDef = { need: 3 },
     jugDef = { need: 3, save: 15 },
@@ -238,6 +259,8 @@ function makeSim() {
     ebBig = false,
     ebPrize = false,
     back = false,
+    fresh = true,
+    lastTonight = '',
     rideT = 0;
 
   function emit(t, v, x, y) {
@@ -297,6 +320,78 @@ function makeSim() {
     st.ringHits = 0;
     setRing();
     emit('ringUp');
+  }
+  // one Balloon popped (by a ball, or by a Hoop prize); quiet = swept away by the Lion Tamer: no points, no act
+  function pop(c, quiet) {
+    c.off = true;
+    st.balloons[c.i] = true;
+    if (quiet) return;
+    pts(AW.balloon);
+    emit('balloon', c.i, c.x, c.y);
+    if (st.balloons[0] && st.balloons[1] && st.balloons[2]) {
+      act('balloons');
+      if (!st.ringUp) ringUp();
+    }
+  }
+  // a new prize for Hoop i: not the one it had, not one another Hoop shows
+  function newHoopPrize(i) {
+    var list = HOOP_PRIZES.filter(function (k) {
+      return st.hoopPrize.indexOf(k) < 0;
+    });
+    st.hoopPrize[i] = list[(Math.random() * list.length) | 0];
+  }
+  function hoopPrize(i, x, y) {
+    var kind = st.hoopPrize[i],
+      k,
+      ok = true;
+    if (kind === 'saver') saver(10);
+    else if (kind === 'spot') spotStart();
+    else if (kind === 'net') {
+      ok = !st.net;
+      relightNet();
+    } else if (kind === 'lock') {
+      ok = !st.mb;
+      if (ok) lock(juggler.x, juggler.y);
+    } else {
+      ok = false;
+      if (!st.ringUp && !back)
+        for (k = 0; k < 3 && !ok; k++)
+          if (!st.balloons[k]) {
+            pop(balloons[k]);
+            ok = true;
+          }
+    }
+    if (!ok) pts(AW.hoop);
+    st.hoopPrizes++;
+    emit('hoopPrize', kind, x, y);
+    newHoopPrize(i);
+  }
+  function tonightStart() {
+    var list = actDef.kinds.filter(function (k) {
+      if (k === lastTonight) return false;
+      if (k === 'lion') return !st.ringUp && !back;
+      return true;
+    });
+    if (!list.length) return;
+    var kind = list[(Math.random() * list.length) | 0];
+    lastTonight = kind;
+    st.tonight = kind;
+    st.tonightT = actDef.t;
+    st.tonights++;
+    emit('tonightStart', kind);
+    if (kind === 'lion') {
+      balloons.forEach(function (c) {
+        pop(c, true);
+      });
+      ringUp();
+    }
+  }
+  function tonightEnd() {
+    var kind = st.tonight;
+    if (!kind) return;
+    st.tonight = null;
+    st.tonightT = 0;
+    emit('tonightEnd', kind);
   }
   function balloonsBack() {
     back = false;
@@ -399,15 +494,24 @@ function makeSim() {
     st.hoops++;
     if (st.wiz) superJackpot(hp.x, hp.y);
     else if (st.mb) jackpot(hp.x, hp.y);
-    if (f.i === st.flame) {
+    if (f.i === st.flame || st.tonight === 'fire') {
       st.flames++;
       pts(AW.flaming);
       emit('flaming', f.i, hp.x, hp.y);
-      st.flame = (st.flame + 1 + ((Math.random() * 2) | 0)) % 3;
+      if (f.i === st.flame) st.flame = (st.flame + 1 + ((Math.random() * 2) | 0)) % 3;
       act('cannon');
     } else {
       pts(AW.hoop);
       emit('hoop', f.i, hp.x, hp.y);
+      if (!st.wiz) hoopPrize(f.i, hp.x, hp.y);
+    }
+    st.hat[f.i] = true;
+    if (st.hat[0] && st.hat[1] && st.hat[2]) {
+      st.hat = [false, false, false];
+      st.hats++;
+      pts(AW.hatTrick);
+      emit('hatTrick', st.hats);
+      prize();
     }
   }
 
@@ -433,6 +537,13 @@ function makeSim() {
       st.flame = 1;
       st.hoops = 0;
       st.flames = 0;
+      st.hoopPrize = ['', '', ''];
+      st.hoopPrizes = 0;
+      st.hat = [false, false, false];
+      st.hats = 0;
+      st.tonight = null;
+      st.tonightT = 0;
+      st.tonights = 0;
       st.ramps = 0;
       st.chain = 0;
       st.catches = 0;
@@ -466,7 +577,10 @@ function makeSim() {
       lastRampT = -99;
       ebBig = ebPrize = false;
       back = false;
+      fresh = true;
+      lastTonight = '';
       rideT = 0;
+      for (var hk = 0; hk < 3; hk++) newHoopPrize(hk);
     },
     tick: function (dt) {
       var k, b, dx, dy, d;
@@ -490,6 +604,10 @@ function makeSim() {
         if (st.wiz) {
           st.wiz.t -= dt;
           if (st.wiz.t <= 0) wizEnd();
+        }
+        if (st.tonight) {
+          st.tonightT -= dt;
+          if (st.tonightT <= 0) tonightEnd();
         }
       }
       // the Cannon: the barrel sweeps over the three Hoops and back until a flipper press (or the clock) fires it
@@ -532,7 +650,7 @@ function makeSim() {
           if (rideT <= 0) {
             rideT = 1;
             st.rides++;
-            pts(AW.carousel);
+            pts(AW.carousel * (st.tonight === 'drums' ? actDef.drums : 1));
             carousel.av = carDef.turn * 4;
             emit('carousel', 0, carousel.x, carousel.y);
           }
@@ -555,6 +673,10 @@ function makeSim() {
         pts(AW.skill);
         emit('skill', p);
       }
+      if (fresh) {
+        fresh = false;
+        tonightStart();
+      }
     },
     flip: function (key) {
       if (st.cannon && st.cannon.t > 0.12) fire();
@@ -574,21 +696,14 @@ function makeSim() {
     circleHit: function (c, b, v) {
       if (c.kind === 'bumper') {
         st.bumps++;
-        pts(AW.bumper);
+        pts(AW.bumper * (st.tonight === 'drums' ? actDef.drums : 1));
         carousel.av = Math.min(carDef.turn * 5, carousel.av + 2);
         emit('bumper', c.i, c.x, c.y);
       } else if (c.kind === 'balloon') {
-        c.off = true;
-        st.balloons[c.i] = true;
-        pts(AW.balloon);
-        emit('balloon', c.i, c.x, c.y);
-        if (st.balloons[0] && st.balloons[1] && st.balloons[2]) {
-          act('balloons');
-          if (!st.ringUp) ringUp();
-        }
+        pop(c);
       } else if (c.kind === 'ring') {
         if (v < 90) return;
-        pts(AW.ring);
+        pts(AW.ring * (st.tonight === 'lion' ? 2 : 1));
         st.ringHits++;
         if (st.ringHits >= ringDef.need) {
           st.ringUp = false;
@@ -663,8 +778,8 @@ function makeSim() {
       pts(AW.ramp);
       emit('trapeze', st.ramps, b.x, b.y);
       if (st.mb || st.wiz) jackpot(b.x, b.y);
-      if (now - lastRampT < trapDef.t) {
-        st.chain++;
+      if (now - lastRampT < trapDef.t || st.tonight === 'wire') {
+        st.chain = Math.max(1, st.chain) + 1;
         st.catches++;
         pts(AW.catch * (st.chain - 1));
         emit('catch', st.chain, b.x, b.y);
@@ -708,6 +823,7 @@ function makeSim() {
         emit('spotEnd');
       }
       if (st.wiz) wizEnd();
+      tonightEnd();
       st.bActs = 0;
       st.chain = 0;
       st.cannon = null;
@@ -720,6 +836,7 @@ function makeSim() {
     },
     nextBall: function () {
       st.net = true;
+      fresh = true;
     },
     gameOver: function () {
       if (st.wiz) wizEnd();
@@ -752,6 +869,8 @@ function makeSim() {
   E.word = WORD;
   E.acts = ACTS;
   E.prizes = PRIZES;
+  E.hoopPrizes = HOOP_PRIZES;
+  E.actDef = actDef;
   E.spotDef = spotDef;
   E.trapDef = trapDef;
   E.wizDef = wizDef;
