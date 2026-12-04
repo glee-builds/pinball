@@ -54,7 +54,8 @@
                       lion   Lion Tamer: the Balloons are swept away and the Ringmaster is up; his hits pay double
                              (not picked while he is already up or the Balloons are on their way back)
                       drums  Drum Roll: the Drums and the Carousel pay x actDef.drums
-                      wire   High Wire: every Trapeze ramp is a Catch
+                      wire   High Wire: every Trapeze ramp is a Catch (the first counts as the second of a chain, so
+                             the next one is a Triple and starts Spotlight)
                       fire   Ring of Fire: every Hoop is the flaming Hoop
      Balloons       +balloon each. The third one brings the Ringmaster up.
      Ringmaster     while he is up each hit pays +ring. ringDef.need hits beat him: +beaten, the Prize Wheel spins, he
