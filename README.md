@@ -76,7 +76,10 @@ Your top scores and records are saved in the browser on your phone. Clearing Saf
 
 ## Fossil Canyon rules
 
-- Dig: knock down all three Rock Layers (300 each), then drop the ball in the Dig Pit. That finds one bone for 5,000 (an empty pit pays 500). The layers stand back up once the ball has left. Five bones (Tail, Legs, Ribs, Arms, Skull) finish the skeleton for 20,000 and light Stampede. The third bone also lights an extra ball, once a game.
+- Dig: five bones (Tail, Legs, Ribs, Arms, Skull), found in that order, each a different way. The open dig is on the display. Tail: 2 Canyon Loops. Legs: 3 hits on Old Rex (they still count toward waking him). Ribs: one hit on the Ptero, or 12 Boulder hits. Arms: knock down all three Rock Layers (300 each), then drop the ball in the Dig Pit. Skull: the Rock Layers fall by themselves, just drop the ball in the Dig Pit. A bone pays 5,000 times its number. Five bones finish the skeleton for 20,000 and light Stampede. The third bone also lights an extra ball, once a game.
+- Rock Layers: they always work. When they are not the open dig, knocking down all three and dropping the ball in the Dig Pit pays a 2,500 cache. They stand back up once the ball has left (not while the Skull dig or Stampede is waiting). An empty pit pays 500.
+- Weather: the first launch of each ball starts Sandstorm, Flash Flood or Meteor Shower for 20 seconds (never the same one twice running). It ends with the ball. Sandstorm: Boulders and slings pay x5. Flash Flood: the Geyser lights and stays lit when it blows. Meteor Shower: one hit knocks down every Rock Layer still standing.
+- Nest: every egg the Ptero drops also goes in the nest. The third egg hatches a hatchling: 7,500, a 15 second ball saver, and the Geyser and kickback relit. The nest is then empty again.
 - Stampede: with it lit, the next Dig Pit capture starts it. It lasts 40 seconds with two more balls, a 20 second ball saver, and all scores tripled. Every hit on Old Rex is a super jackpot (10,000). Your bones go back to 0 when it starts.
 - Old Rex: the big skull in the middle. Each hit scores 500 and counts 1 toward waking him. A Tail Whip, a hit within 3 seconds of the upper flipper, scores 2,500 and counts 2. At 3 hits Rex Rampage starts: a second ball and a 15 second ball saver. The ramp and the loop pay a jackpot (5,000) and Old Rex pays a super jackpot (10,000). The next Rampage needs one more hit, up to 5.
 - Canyon Loop: the left lane with the Drill spinner (100 per spin). A ball that goes up it rides round the top and down the channel on the right, onto the upper flipper. Each loop scores 1,500. Every third loop starts Gold Rush: all scores doubled for 20 seconds.
@@ -88,8 +91,8 @@ Your top scores and records are saved in the browser on your phone. Clearing Saf
 - Geyser: between the flippers. While it is lit (at the start of each ball) it blows one ball that falls down the middle back up into play, then goes out. It holds its fire while the ball saver is on. 14 spins of the Drill, or a DINO word, relight it.
 - Extra ball: lit by the third bone or an egg. The next Dig Pit capture collects it.
 - Skill shot: if the first thing a launched ball scores on, within 5 seconds, is a Boulder (pop bumper, 100) or the Ptero, you get 2,000.
-- Bonus: at the end of each ball, (bones x 1,000 + this ball's loops and ramps x 250 + DINO words x 500) x the bonus multiplier.
-- Multipliers: every score is multiplied by the bonus multiplier (x1 to x5), and again by x2 in multiball, x2 in Gold Rush and x3 in Stampede. Slings score 25 each.
+- Bonus: at the end of each ball, (bones x 1,000 + this ball's loops and ramps x 250 + DINO words x 500 + hatchlings x 1,000) x the bonus multiplier.
+- Multipliers: every score is multiplied by the bonus multiplier (x1 to x5), and again by x3 in Stampede, otherwise by x2 in a multiball or in Gold Rush. Those do not stack: the best one applies. Slings score 25 each.
 - Match: when the game ends, the two-digit match spins, as on Comet Alley.
 
 ## Big Top rules
