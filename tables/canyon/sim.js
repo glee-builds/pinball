@@ -24,39 +24,58 @@
      Two slanted walls keep the outlanes sheltered from above: the deflector under the Canyon Loop and the upper flipper.
 
    RULES
-     Dig            knock down all three Rock Layers, then drop the ball in the Dig Pit: one bone found. The layers
-                    stand back up once the ball has left. Five bones (def.bones: Tail, Legs, Ribs, Arms, Skull)
-                    finish the skeleton and light Stampede.
+     Dig            five bones (def.bones: Tail, Legs, Ribs, Arms, Skull), found in that order, each in its own way
+                    (sim.digs[st.bones] is the dig that is open now, st.dig how far it has got):
+                      Tail   loop    digs[0].need Canyon Loops
+                      Legs   rex     digs[1].need hits on Old Rex (they still count toward waking him)
+                      Ribs   ptero   one hit on the Ptero, or digs[2].need Boulder hits
+                      Arms   layers  knock down all three Rock Layers, then drop the ball in the Dig Pit
+                      Skull  pit     the Rock Layers fall by themselves and stay down: drop the ball in the Dig Pit
+                    (the easy digs come first, so a game always gets somewhere; the Dig Pit is the last two)
+                    A found bone pays +bone x its number. The fifth finishes the skeleton and lights Stampede.
+                    The Rock Layers always work: when they are not the open dig, all three down and the Dig Pit pay
+                    +cache. They stand back up once the ball has left (not while the Skull dig or Stampede is waiting).
      Stampede       the finale. A Dig Pit capture while it is lit starts it: 40 s, two more balls, ball saver 20 s,
                     all scores x3, every hit on Old Rex is a super jackpot. Bones go back to 0 when it starts.
+     Weather        the first launch of each ball starts one of weatherDef.kinds for weatherDef.t seconds (never the
+                    same one twice running). It ends with the ball.
+                      storm   Sandstorm: Boulders and slings pay x weatherDef.storm
+                      flood   Flash Flood: the Geyser lights and does not go out when it blows
+                      meteor  Meteor Shower: one hit knocks down every Rock Layer still standing
+     Nest           every egg the Ptero drops also goes in the nest (st.nest). The nestDef.need-th hatches: +hatch,
+                    nestDef.save s ball saver, Geyser and kickback relit, and the nest is empty again.
      Old Rex        each hit counts 1 toward waking him (a Tail Whip, a hit within 3 s of the upper flipper, counts 2).
                     At st.rexNeed hits Rex Rampage starts: a second ball, ball saver 15 s; ramp and loop pay a
                     jackpot, Old Rex a super jackpot. The next one needs one more hit (up to 5).
      Canyon Loop    +loop. Every 3rd loop starts Gold Rush: all scores x2 for 20 s.
      Rope Bridge    +ramp. Every 2nd ramp raises the bonus multiplier (st.mult, up to 5, back to 1 on a new ball).
      Expedition     a ramp and a loop within 6 s of each other, either order: +expedition.
-     Ptero          a hit pays +ptero and hands out an egg, one of: points, saver (12 s ball saver), gold (Gold Rush),
+     Ptero          a hit pays +ptero and hands out an egg (it also goes in the nest), one of: points, saver (12 s ball saver), gold (Gold Rush),
                     layer (the next Rock Layer falls), kick (kickback relit), extra (extra ball lit, once a game).
      DINO           rolling over a lane lights its letter. A new flipper press moves the lit letters one lane.
                     All four: +dino, 10 s ball saver, kickback relit, letters start over.
      Extra ball     lit by the 3rd bone (once a game) or the egg. The next Dig Pit capture collects it.
      Skill shot     if the first thing a launched ball scores on (within 5 s) is a Boulder or the Ptero: +skill.
-     Bonus          at the end of each ball: (bones x 1000 + this ball's loops and ramps x 250 + DINO words x 500) x st.mult.
-     Multipliers    scoreX = st.mult x (multiball 2) x (Gold Rush 2) x (Stampede 3).
+     Bonus          at the end of each ball: (bones x 1000 + this ball's loops and ramps x 250 + DINO words x 500
+                    + hatchlings x 1000) x st.mult.
+     Multipliers    scoreX = st.mult x (3 in Stampede, else 2 in a multiball or in Gold Rush, else 1). They do not stack.
      Match          at game over, as on Comet Alley.
 
    STATE (st, on top of the engine's score, ball, mult, over, save, mb, queue)
-     bones 0..5, skeletons, layers [bool x3] down, pitLit (all three down), dino [bool x4], dinos, kick,
+     bones 0..5, dig (progress on the open dig), caches, skeletons, layers [bool x3] down, pitLit (all three down), dino [bool x4], dinos, kick,
      geyser, geySp, geysers, jackpots, expeditions,
      rexHits, rexNeed, rampages, loops, ramps, bLoops, bRamps (this ball), gold seconds left, golds,
      eggs (the Ptero itself is sim.ptero {x,y,r,off,t}, not in st), extraLit, extra, wizLit, wiz null | {t, jack}, wizards, skill, bumps,
+     weather null | 'storm' | 'flood' | 'meteor', weatherT seconds left, weathers, nest 0..nestDef.need-1, hatches,
      mode 'none' | 'rampage' | 'wizard', match -1 | 0..9, matchWin, lastBonus
 
    EVENTS (t, v, x, y). From the engine: launch p, flip k, sling, spin id, hole id, kickout id, ramp i, rampFail i,
      save, drain, shootAgain, mbend, over. From these rules:
      wall v (a hard knock on a wall, v = speed)
      bumper i x y        layer i x y (a Rock Layer fell)      layersDown        layersUp
-     pit v x y           v 'empty' | 'bone' | 'wizard' (an extra ball collected there is its own event, extraBall)
+     pit v x y           v 'empty' | 'bone' | 'cache' | 'wizard' (an extra ball collected there is its own event, extraBall)
+     dig n x y           progress on the open dig, n = steps still needed (not sent for Boulder hits)
+     digOpen i           dig i (0..4) is now the open one (sent after a bone, and at Stampede's start for 0)
      bone n              skeleton n      wizardLit      wizardStart      wizardEnd n (super jackpots)
      skull n x y         n = hits still needed (0 while a multiball runs)       tailWhip 0 x y
      rampageStart        jackpot v x y   superJackpot n x y
@@ -64,6 +83,7 @@
      goldStart       goldEnd        mult n        combo2 'expedition' x y
      ptero 0 x y         egg kind        pteroBack      geyser 0 x y      geyserLit
      lane i x y          dinoLetter i    dinoDone n     kickback 0 x y        kickLit
+     weatherStart kind   weatherEnd kind      nest n x y (eggs in the nest)      hatch n (hatchlings so far)
      extraLit            extraBall       skill          bonus v       match v */
 function makeSim() {
   'use strict';
@@ -84,12 +104,23 @@ function makeSim() {
     expedition: 3000,
     ptero: 750,
     eggPoints: 5000,
+    cache: 2500,
+    hatch: 7500,
     lane: 250,
     dino: 2000,
     skill: 2000
   };
   var BONES = ['Tail', 'Legs', 'Ribs', 'Arms', 'Skull'],
     EGGS = ['points', 'saver', 'gold', 'layer', 'kick', 'extra'],
+    DIGS = [
+      { kind: 'loop', need: 2 },
+      { kind: 'rex', need: 3 },
+      { kind: 'ptero', need: 12 },
+      { kind: 'layers', need: 1 },
+      { kind: 'pit', need: 1 }
+    ],
+    weatherDef = { t: 20, kinds: ['storm', 'flood', 'meteor'], storm: 5 },
+    nestDef = { need: 3, save: 15 },
     goldDef = { t: 20, loops: 3 },
     wizDef = { t: 40, save: 20 },
     rexDef = { need: 3, max: 5, save: 15, whip: 3 },
@@ -214,6 +245,8 @@ function makeSim() {
     lastLoop = -99,
     ebBone = false,
     ebEgg = false,
+    fresh = true,
+    lastWeather = '',
     skillT = 0;
 
   function emit(t, v, x, y) {
@@ -259,16 +292,75 @@ function makeSim() {
       emit('kickLit');
     }
   }
-  function dropLayer(k, b) {
+  function dropLayer(k, b, quiet) {
     if (lsegs[k].off) return;
     lsegs[k].off = true;
     layers[k].down = st.layers[k] = true;
-    pts(AW.layer);
+    if (!quiet) pts(AW.layer);
     emit('layer', k, layers[k].x, layers[k].y);
     if (st.layers[0] && st.layers[1] && st.layers[2]) {
       st.pitLit = true;
       emit('layersDown');
+    } else if (st.weather === 'meteor' && !quiet) for (var j = 0; j < 3; j++) dropLayer(j, b);
+  }
+  // true while the Dig Pit must stay open: the Skull dig, or Stampede waiting to start
+  function pitOpen() {
+    return st.wizLit || (!st.wiz && DIGS[st.bones] && DIGS[st.bones].kind === 'pit');
+  }
+  function foundBone() {
+    st.bones++;
+    st.dig = 0;
+    pts(AW.bone * st.bones);
+    emit('bone', st.bones);
+    if (st.bones === 3 && !ebBone) {
+      ebBone = true;
+      litExtra();
     }
+    if (st.bones >= BONES.length) {
+      st.skeletons++;
+      pts(AW.skeleton);
+      st.wizLit = true;
+      emit('skeleton', st.skeletons);
+      emit('wizardLit');
+      return;
+    }
+    emit('digOpen', st.bones);
+    if (pitOpen()) {
+      rising = false;
+      for (var k = 0; k < 3; k++) dropLayer(k, null, true);
+    }
+  }
+  // a step on the open dig, if kind is the open one: n steps (default 1); quiet = no 'dig' event
+  function digStep(kind, x, y, n, quiet) {
+    var d = DIGS[st.bones];
+    if (st.wizLit || st.wiz || !d || d.kind !== kind) return false;
+    st.dig += n || 1;
+    if (st.dig >= d.need) {
+      foundBone();
+      return true;
+    }
+    if (!quiet) emit('dig', d.need - st.dig, x, y);
+    return false;
+  }
+  function weatherStart() {
+    var list = weatherDef.kinds.filter(function (k) {
+      return k !== lastWeather;
+    });
+    if (!list.length) return;
+    var kind = list[(Math.random() * list.length) | 0];
+    lastWeather = kind;
+    st.weather = kind;
+    st.weatherT = weatherDef.t;
+    st.weathers++;
+    if (kind === 'flood') relightGeyser();
+    emit('weatherStart', kind);
+  }
+  function weatherEnd() {
+    var kind = st.weather;
+    if (!kind) return;
+    st.weather = null;
+    st.weatherT = 0;
+    emit('weatherEnd', kind);
   }
   function layersUp() {
     rising = false;
@@ -295,6 +387,17 @@ function makeSim() {
     });
     var kind = list[(Math.random() * list.length) | 0];
     st.eggs++;
+    st.nest++;
+    emit('nest', st.nest, ptero.x, ptero.y);
+    if (st.nest >= nestDef.need) {
+      st.nest = 0;
+      st.hatches++;
+      pts(AW.hatch);
+      saver(nestDef.save);
+      relightGeyser();
+      relightKick();
+      emit('hatch', st.hatches);
+    }
     if (kind === 'points') pts(AW.eggPoints);
     else if (kind === 'saver') saver(12);
     else if (kind === 'gold') goldStart();
@@ -315,6 +418,9 @@ function makeSim() {
     st.wizLit = false;
     st.wiz = { t: wizDef.t, jack: 0 };
     st.bones = 0;
+    st.dig = 0;
+    rising = true;
+    emit('digOpen', 0);
     st.mb = true;
     E.addBall();
     E.addBall();
@@ -330,10 +436,17 @@ function makeSim() {
 
   var rules = {
     scoreX: function () {
-      return st.mult * (st.mb ? 2 : 1) * (st.gold > 0 ? 2 : 1) * (st.wiz ? 3 : 1);
+      return st.mult * (st.wiz ? 3 : st.mb || st.gold > 0 ? 2 : 1);
     },
     newGame: function () {
       st.bones = 0;
+      st.dig = 0;
+      st.caches = 0;
+      st.weather = null;
+      st.weatherT = 0;
+      st.weathers = 0;
+      st.nest = 0;
+      st.hatches = 0;
       st.skeletons = 0;
       st.layers = [false, false, false];
       st.pitLit = false;
@@ -377,6 +490,8 @@ function makeSim() {
       rising = false;
       lastRamp = lastLoop = -99;
       ebBone = ebEgg = false;
+      fresh = true;
+      lastWeather = '';
       skillT = 0;
     },
     tick: function (dt) {
@@ -415,6 +530,10 @@ function makeSim() {
           st.wiz.t -= dt;
           if (st.wiz.t <= 0) wizEnd();
         }
+        if (st.weather) {
+          st.weatherT -= dt;
+          if (st.weatherT <= 0) weatherEnd();
+        }
       }
       if (rising) {
         // the Rock Layers stand back up once no ball is in or near their lane
@@ -433,7 +552,7 @@ function makeSim() {
         for (k = 0; k < E.balls.length; k++) {
           var gb = E.balls[k];
           if (gb.rp < 0 && gb.y > geyserDef.y && gb.y < 720 && gb.x > geyserDef.x0 && gb.x < geyserDef.x1 && gb.vy > 0) {
-            st.geyser = false;
+            if (st.weather !== 'flood') st.geyser = false;
             st.geySp = 0;
             st.geysers++;
             gb.vy = -1050;
@@ -448,6 +567,10 @@ function makeSim() {
     launch: function (b) {
       if (!st.saveUsed && st.save < 10) st.save = 10;
       if (!st.mb) skillT = 5;
+      if (fresh) {
+        fresh = false;
+        weatherStart();
+      }
     },
     flip: function (key) {
       // lane change: a new press moves the lit DINO letters one lane that way
@@ -458,7 +581,7 @@ function makeSim() {
       if (n > 0 && n < 4) for (q = 0; q < 4; q++) st.dino[q] = key === 0 ? L[(q + 1) % 4] : L[(q + 3) % 4];
     },
     slingHit: function () {
-      pts(AW.sling);
+      pts(AW.sling * (st.weather === 'storm' ? weatherDef.storm : 1));
       scored();
     },
     segHit: function (s, b, v) {
@@ -475,8 +598,9 @@ function makeSim() {
         }
         scored();
         st.bumps++;
-        pts(AW.bumper);
+        pts(AW.bumper * (st.weather === 'storm' ? weatherDef.storm : 1));
         emit('bumper', c.i, c.x, c.y);
+        digStep('ptero', c.x, c.y, 1, true);
       } else if (c.kind === 'ptero') {
         if (v < 60) return;
         if (skillT > 0) {
@@ -489,11 +613,13 @@ function makeSim() {
         ptero.t = pteroDef.rest;
         emit('ptero', 0, c.x, c.y);
         egg();
+        digStep('ptero', c.x, c.y, 99);
       } else if (c.kind === 'skull') {
         if (v < 90) return;
         scored();
         var whip = b.fk === 2 && E.clock() - b.ft < rexDef.whip;
         pts(AW.skull);
+        digStep('rex', c.x, c.y);
         if (whip) {
           pts(AW.tailWhip);
           emit('tailWhip', 0, c.x, c.y);
@@ -572,6 +698,7 @@ function makeSim() {
           emit('jackpot', st.jackpots, b.x, b.y);
         }
         if (st.loops % goldDef.loops === 0) goldStart();
+        digStep('loop', b.x, b.y);
         lastLoop = E.clock();
         expedition(b.x, b.y);
         return;
@@ -598,26 +725,16 @@ function makeSim() {
       if (st.wizLit && !st.wiz && !st.mb) {
         wizStart();
         v = 'wizard';
-      } else if (st.pitLit) {
-        st.bones++;
-        pts(AW.bone * st.bones);
-        rising = true;
+      } else if (st.pitLit && !st.wizLit && !st.wiz && (DIGS[st.bones].kind === 'layers' || DIGS[st.bones].kind === 'pit')) {
         v = 'bone';
+      } else if (st.pitLit && !st.wizLit) {
+        st.caches++;
+        pts(AW.cache);
+        v = 'cache';
       } else pts(AW.pit);
       emit('pit', v, h.x, h.y);
-      if (v === 'bone') {
-        emit('bone', st.bones);
-        if (st.bones === 3 && !ebBone) {
-          ebBone = true;
-          litExtra();
-        } else if (st.bones >= BONES.length) {
-          st.skeletons++;
-          pts(AW.skeleton);
-          st.wizLit = true;
-          emit('skeleton', st.skeletons);
-          emit('wizardLit');
-        }
-      }
+      if (v === 'bone') digStep(DIGS[st.bones].kind, h.x, h.y);
+      if (v !== 'empty' && !pitOpen()) rising = true;
       if (hadExtra) {
         st.extraLit = false;
         st.extra++;
@@ -625,18 +742,19 @@ function makeSim() {
       }
     },
     release: function () {
-      if (st.pitLit) rising = true;
+      if (st.pitLit && !pitOpen()) rising = true;
     },
     ballLost: function (b) {
       if (b.ol !== null && b.ol !== undefined) pts(500);
     },
     saved: function () {},
     ballEnd: function () {
-      var bonus = (st.bones * 1000 + (st.bLoops + st.bRamps) * 250 + st.dinos * 500) * st.mult;
+      var bonus = (st.bones * 1000 + (st.bLoops + st.bRamps) * 250 + st.dinos * 500 + st.hatches * 1000) * st.mult;
       st.lastBonus = bonus;
       st.score += bonus;
       emit('bonus', bonus);
       st.gold = 0;
+      weatherEnd();
       st.bLoops = st.bRamps = 0;
       if (st.extra > 0) {
         st.extra--;
@@ -649,6 +767,7 @@ function makeSim() {
       st.geyser = true;
       st.geySp = 0;
       skillT = 0;
+      fresh = true;
     },
     gameOver: function () {
       if (st.wiz) wizEnd();
@@ -679,6 +798,9 @@ function makeSim() {
   E.awards = AW;
   E.top = -30;
   E.bones = BONES;
+  E.digs = DIGS;
+  E.weatherDef = weatherDef;
+  E.nestDef = nestDef;
   E.eggs = EGGS;
   E.goldDef = goldDef;
   E.wizDef = wizDef;

@@ -131,3 +131,34 @@ test('canyon.html links shared/shell.css and keeps only its own colours inline',
   assert.ok(/:root\s*\{/.test(css) && /--felt-deep\s*:/.test(css), 'the inline style should set the :root colours');
   assert.ok(css.split('\n').length < 40, 'the inline style should stay short; shared rules belong in shared/shell.css');
 });
+
+/* ---------- the new rules show up in the art, the page and the README ---------- */
+
+test('art.js handles the dig, weather and nest events and the cache pit result', function () {
+  const keys = artKeys();
+  ['dig', 'digOpen', 'weatherStart', 'weatherEnd', 'nest', 'hatch', 'pit'].forEach(function (k) {
+    assert.ok(keys.indexOf(k) >= 0, 'no handler for ' + k);
+  });
+  assert.ok(/e\.v === 'cache'/.test(artText), "the pit handler does not handle 'cache'");
+});
+
+test('the status plate names every dig in plain words', function () {
+  ['CANYON LOOPS', 'HIT OLD REX', 'HIT THE PTERO', 'BOULDER HITS', 'BREAK THE ROCK LAYERS', 'DROP IN THE DIG PIT'].forEach(function (t) {
+    assert.ok(artText.indexOf(t) >= 0, 'art.js never says ' + t);
+  });
+  ['SANDSTORM', 'FLASH FLOOD', 'METEOR SHOWER'].forEach(function (t) {
+    assert.ok(artText.indexOf(t) >= 0, 'art.js never says ' + t);
+  });
+});
+
+test('canyon.html and the README describe the new rules, and no text says multipliers stack', function () {
+  const how = page.slice(page.indexOf('id="cardMore"'), page.indexOf('id="sum"'));
+  assert.ok(/Weather|Sandstorm/.test(how) && /nest/i.test(how), 'how-to-play does not mention weather and the nest');
+  assert.ok(!/Break the three Rock Layers, then drop/.test(how), 'how-to-play still has the old single dig');
+  const readme = read('README.md');
+  const sec = readme.slice(readme.indexOf('## Fossil Canyon rules'), readme.indexOf('## Big Top rules'));
+  ['Weather', 'Nest', 'Sandstorm', 'Flash Flood', 'Meteor Shower', 'do not stack'].forEach(function (t) {
+    assert.ok(sec.indexOf(t) >= 0, 'README section lacks ' + t);
+  });
+  assert.ok(!/—/.test(sec + how + artText), 'no em dashes');
+});

@@ -58,6 +58,24 @@ var BigTopArt = (function () {
     extra: ['PRIZE: EXTRA BALL LIT', 'THE JUGGLER COLLECTS IT']
   };
   var HOOP_NAMES = ['LEFT', 'MIDDLE', 'RIGHT'];
+  // Hoop prizes: the short word printed on the table and on the display, and what the prize does
+  var HP_WORD = { saver: 'SAVER', balloon: 'POP', lock: 'LOCK', spot: 'SPOT', net: 'NET' };
+  var HP_SAYS = {
+    saver: ['BALL SAVER', '10 SECONDS'],
+    balloon: ['HOOP PRIZE: BALLOON', 'THE NEXT BALLOON POPS'],
+    lock: ['HOOP PRIZE: LOCK', 'A BALL LOCKED AT THE JUGGLER'],
+    spot: ['HOOP PRIZE: SPOTLIGHT', 'ALL SCORES x2'],
+    net: ['HOOP PRIZE: SAFETY NET', 'RELIT']
+  };
+  // Tonight's Act: name, what it does (the banner, and the line on the display badge), badge colour
+  var ACT_NAME = { lion: 'LION TAMER', drums: 'DRUM ROLL', wire: 'HIGH WIRE', fire: 'RING OF FIRE' };
+  var ACT_DOES = {
+    lion: 'BALLOONS GONE, RINGMASTER HITS x2',
+    drums: 'DRUMS AND CAROUSEL PAY x5',
+    wire: 'EVERY TRAPEZE RAMP IS A CATCH',
+    fire: 'EVERY HOOP IS FLAMING'
+  };
+  var ACT_COL = { lion: C.orange, drums: C.red, wire: C.sky, fire: C.pink };
   var env = null,
     sim = null,
     ctx = null,
@@ -1800,6 +1818,75 @@ var BigTopArt = (function () {
       g.globalAlpha = 1;
     }
   }
+  // is Hoop i flaming right now (the flaming one, or all three in the Ring of Fire)
+  function hoopFire(i) {
+    return i === sim.st.flame || sim.st.tonight === 'fire';
+  }
+  // the word that stands for what a ball through Hoop i gives: FIRE, JACKPOT (Grand Finale) or the prize word
+  function hoopWord(i) {
+    var s = sim.st;
+    if (hoopFire(i)) return 'FIRE';
+    if (s.wiz) return 'JACKPOT';
+    return HP_WORD[s.hoopPrize[i]] || '';
+  }
+  // a small picture of a Hoop prize, centred on x,y, about 9 units across
+  function prizeIcon(g, kind, x, y) {
+    g.save();
+    g.translate(x, y);
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    if (kind === 'saver') poly([[-4.2, -4], [4.2, -4], [4.2, 1], [0, 5], [-4.2, 1]], C.teal, INK, 1.3);
+    else if (kind === 'balloon') {
+      g.strokeStyle = INK;
+      g.lineWidth = 1;
+      line(0, 3.4, 0.8, 5.4);
+      g.beginPath();
+      g.ellipse(0, -0.8, 3.5, 4.2, 0, 0, TAU);
+      g.fillStyle = C.pink;
+      g.fill();
+      g.lineWidth = 1.3;
+      g.stroke();
+    } else if (kind === 'lock') {
+      g.strokeStyle = INK;
+      g.lineWidth = 1.7;
+      g.beginPath();
+      g.arc(0, -1.2, 2.5, Math.PI, TAU);
+      g.stroke();
+      g.fillStyle = C.gold;
+      g.fillRect(-3.6, -1, 7.2, 5.4);
+      g.lineWidth = 1.2;
+      g.strokeRect(-3.6, -1, 7.2, 5.4);
+    } else if (kind === 'spot') star5(g, 0, 0.4, 5, 2.3, C.gold, INK, 1.2, 0);
+    else if (kind === 'net') {
+      g.strokeStyle = C.tealD;
+      g.lineWidth = 1.3;
+      g.beginPath();
+      g.arc(0, -1.5, 4.4, 0, Math.PI);
+      g.moveTo(-4.4, -1.5);
+      g.lineTo(4.4, -1.5);
+      g.moveTo(-2.2, -1.5);
+      g.lineTo(-1.6, 2.8);
+      g.moveTo(0, -1.5);
+      g.lineTo(0, 2.9);
+      g.moveTo(2.2, -1.5);
+      g.lineTo(1.6, 2.8);
+      g.stroke();
+    }
+    g.restore();
+  }
+  // icon plus word on a small cream plate (gold when the barrel points at it), centred on x,y
+  function prizeChip(g, kind, x, y, hot) {
+    var w = 42,
+      h = 14;
+    rrect(g, x - w / 2 - 1.3, y - h / 2 - 1.3, w + 2.6, h + 2.6, 5);
+    g.fillStyle = INK;
+    g.fill();
+    rrect(g, x - w / 2, y - h / 2, w, h, 4);
+    g.fillStyle = hot ? C.gold : C.cream;
+    g.fill();
+    prizeIcon(g, kind, x - w / 2 + 7, y);
+    txt(g, HP_WORD[kind], x + 7, y + 0.6, 12.5, FB, INK, null, 0, 'center', w - 19, '700');
+  }
   function drawHoops(g, now) {
     var H = sim.hoops,
       s = sim.st,
@@ -1818,7 +1905,7 @@ var BigTopArt = (function () {
       h = H[i];
       cx = h.x + (200 - h.x) * zc * KX;
       cy = h.y - zc;
-      fire = i === s.flame;
+      fire = hoopFire(i);
       shad(h.x + 3, h.y + 9, 15, 6, 0.4);
       g.lineCap = 'round';
       g.strokeStyle = INK;
@@ -1867,6 +1954,14 @@ var BigTopArt = (function () {
         g.globalAlpha = cm ? 0.9 : 0.55 + 0.4 * Math.sin(now / 90);
         ring(cx, cy, R + 5.5, C.cream, 2.2);
         g.globalAlpha = 1;
+      }
+      // the prize this Hoop gives, as a labelled chip above it (none on a flaming Hoop or in the Grand Finale)
+      if (!fire && !s.wiz && s.hoopPrize[i]) prizeChip(g, s.hoopPrize[i], cx + (i - 1) * 3, cy - R - 15, !!s.cannon && s.cannon.aim === i);
+      // flown through for the Hat Trick: a small top hat on the ring
+      if (s.hat[i]) {
+        disc(cx + R * 0.85, cy + R * 0.85 + 1, 5.6, INK);
+        disc(cx + R * 0.85, cy + R * 0.85 + 1, 4.4, C.cream);
+        drawHat(g, 0, cx + R * 0.85, cy + R * 0.85 + 4, 0.5);
       }
       f = fl.hoop[i];
       if (f > 0.02) {
@@ -2258,6 +2353,52 @@ var BigTopArt = (function () {
     }
   }
 
+  // a small gold "x5" style tag with an ink edge, centred on x,y
+  function cueTag(g, s, x, y, w) {
+    pill(x - w / 2 - 1.5, y - 8.5, w + 3, 17, INK);
+    pill(x - w / 2, y - 7, w, 14, C.gold);
+    txt(g, s, x, y + 0.6, 12, FD, INK, null, 0, 'center', w - 6);
+  }
+  // Tonight's Act, on the table: cheap strokes and tags only (no glow filters, no gradients)
+  function drawActCues(g, now) {
+    var s = sim.st,
+      cm = calm(),
+      k = s.tonight,
+      pu = cm ? 1 : 0.65 + 0.35 * Math.sin(now / 140),
+      i,
+      B,
+      c;
+    if (!k) return;
+    if (k === 'drums') {
+      B = sim.bumpers;
+      g.globalAlpha = pu;
+      for (i = 0; i < B.length; i++) {
+        ring(B[i].x, B[i].y - 12, B[i].r + 6, C.gold, 3);
+        cueTag(g, 'x' + sim.actDef.drums, B[i].x, B[i].y - 40, 30);
+      }
+      c = sim.carousel;
+      ring(c.x, c.y, c.r + 7, C.gold, 3);
+      cueTag(g, 'x' + sim.actDef.drums, c.x, c.y - c.r - 12, 30);
+      g.globalAlpha = 1;
+    } else if (k === 'wire') {
+      var S = wire,
+        n = S.length;
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.beginPath();
+      for (i = 0; i < n; i++) {
+        lift(S[i].x, S[i].y, S[i].h * ZR);
+        g.lineTo(LX, LY);
+      }
+      g.strokeStyle = 'rgba(255,210,63,' + (0.55 + 0.35 * pu) + ')';
+      g.lineWidth = 3;
+      g.stroke();
+      cueTag(g, 'CATCH', 146, 288, 50);
+    } else if (k === 'lion') {
+      if (s.ringUp) cueTag(g, 'HITS x2', sim.ring.x, sim.ring.y + 34, 56);
+    }
+  }
+
   function draw(g, now, dt) {
     ctx = g;
     sprites();
@@ -2287,6 +2428,7 @@ var BigTopArt = (function () {
       if (b.rp !== 0 && !b.fly) drawBall(b);
     }
     drawWire(g, now);
+    drawActCues(g, now);
     for (i = 0; i < sim.balls.length; i++) {
       b = sim.balls[i];
       if (b.rp === 0 && !b.fly) drawBall(b);
@@ -2435,6 +2577,45 @@ var BigTopArt = (function () {
     if (hasSub) txt(g, b.sub, w / 2, h * 0.76, Math.min(h * 0.24, 15), FB, tc, dark ? null : INK, dark ? 0 : 2.4, 'center', w - 20, '700');
     g.restore();
   }
+  // the three Hoops side by side, the one the barrel points at lit: LEFT / MIDDLE / RIGHT order, prize word in each
+  function aimRow(g, x, y, w, size, aim) {
+    var i,
+      cw = w / 3,
+      cx;
+    for (i = 0; i < 3; i++) {
+      cx = x + cw * (i + 0.5);
+      if (i === aim) {
+        rrect(g, cx - cw / 2 + 2, y - size * 0.62, cw - 4, size * 1.24, size * 0.4);
+        g.fillStyle = C.gold;
+        g.fill();
+      }
+      txt(g, hoopWord(i), cx, y + 0.6, size * 0.9, FB, i === aim ? INK : C.cream, null, 0, 'center', cw - 8, '700');
+    }
+  }
+  // Tonight's Act badge: name and seconds left on the first line, what it does on the second, a thin clock under it
+  function tonightBadge(g, x, y, w, h, now) {
+    var s = sim.st,
+      k = s.tonight,
+      cm = calm(),
+      left = Math.max(0, s.tonightT),
+      low = left < 5 && !cm && Math.floor(now / 250) % 2;
+    g.save();
+    g.translate(x, y);
+    rrect(g, 0, 0, w, h, 7);
+    g.fillStyle = INK;
+    g.fill();
+    rrect(g, 2, 2, w - 4, h - 4, 5.5);
+    g.fillStyle = low ? C.cream : ACT_COL[k];
+    g.fill();
+    g.fillStyle = 'rgba(43,22,56,.35)';
+    g.fillRect(5, h - 6, w - 10, 3);
+    g.fillStyle = C.cream;
+    g.fillRect(5, h - 6, (w - 10) * Math.min(1, left / sim.actDef.t), 3);
+    txt(g, "TONIGHT: " + ACT_NAME[k], 8, h * 0.3, Math.min(h * 0.3, 14), FD, INK, null, 0, 'left', w * 0.7);
+    txt(g, Math.ceil(left) + 's', w - 8, h * 0.3, Math.min(h * 0.32, 15), FD, INK, null, 0, 'right', w * 0.2);
+    txt(g, ACT_DOES[k], 8, h * 0.62, Math.min(h * 0.26, 12.5), FB, INK, null, 0, 'left', w - 16, '700');
+    g.restore();
+  }
   function statusPlate(g, x, y, w, h, now) {
     var s = sim.st,
       cm = calm(),
@@ -2449,8 +2630,8 @@ var BigTopArt = (function () {
       i;
     for (i = 0; i < 3; i++) if (s.balloons[i]) pops++;
     if (s.cannon) {
-      title = 'PRESS TO FIRE';
-      sub = 'AIM AT THE FLAMING HOOP: ' + HOOP_NAMES[s.flame];
+      title = 'AIM: ' + hoopWord(s.cannon.aim);
+      sub = null;
       tc = C.gold;
       bg = cm || Math.floor(now / 170) % 2 ? '#a02218' : '#7a1a12';
       timer = Math.max(0, sim.cannonDef.aim - s.cannon.t);
@@ -2499,7 +2680,8 @@ var BigTopArt = (function () {
     var tw = timer !== null ? w * 0.68 : w - 18;
     var cx = timer !== null ? w * 0.36 : w / 2;
     txt(g, title, cx, h * 0.37, Math.min(h * 0.38, 21), FD, tc, INK, 3, 'center', tw);
-    txt(g, sub, cx, h * 0.76, Math.min(h * 0.25, 15), FB, C.cream, null, 0, 'center', tw, '700');
+    if (sub !== null) txt(g, sub, cx, h * 0.76, Math.min(h * 0.25, 15), FB, C.cream, null, 0, 'center', tw, '700');
+    else aimRow(g, cx - tw / 2, h * 0.76, tw, Math.min(h * 0.25, 15), s.cannon.aim);
     if (timer !== null) {
       var tt = s.cannon ? timer.toFixed(1) : Math.ceil(timer) + 's';
       txt(g, tt, w * 0.85, h * 0.5, Math.min(h * 0.5, 28), FD, timer < 10 && !cm && Math.floor(now / 250) % 2 ? C.red : C.cream, INK, 3.4, 'center', w * 0.26);
@@ -2520,7 +2702,12 @@ var BigTopArt = (function () {
     var px = lw + 3,
       py = 5,
       pw = w - px - 5,
-      ph = h - 10;
+      ph = h - 10,
+      bh = sim.st.tonight ? Math.min(38, Math.round(ph * 0.32)) : 0;
+    if (bh) {
+      tonightBadge(g, px, py + ph - bh, pw, bh, now);
+      ph -= bh + 3;
+    }
     if (b) bannerPlate(g, px, py, pw, ph, b);
     else statusPlate(g, px, py, pw, ph, now);
     g.restore();
@@ -2579,8 +2766,18 @@ var BigTopArt = (function () {
       disc(px, 15, 3.8, hit ? C.gold : s.ringUp ? C.red : '#4a2a5e');
       if (!hit && !s.ringUp) ring(px, 15, 3.8, 'rgba(255,243,214,.5)', 0.9);
     }
+    // Hat Trick: a top hat and one dot for each Hoop flown through so far
+    var hx = mx + 20 + need * 11.5 + 4;
+    ring(hx + 7, 15, 6, INK, 5);
+    ring(hx + 7, 15, 6, C.gold, 3);
+    ring(hx + 7, 15, 6, C.red, 1.2);
+    for (i = 0; i < 3; i++) {
+      disc(hx + 22 + i * 10, 15, 4.6, INK);
+      disc(hx + 22 + i * 10, 15, 3.3, s.hat[i] ? C.gold : '#4a2a5e');
+      if (!s.hat[i]) ring(hx + 22 + i * 10, 15, 3.3, 'rgba(255,243,214,.5)', 0.9);
+    }
     // timers and extra ball
-    var rx0 = mx + 20 + need * 11.5 + 6,
+    var rx0 = hx + 22 + 3 * 10 + 2,
       rw = w - 4 - rx0,
       two = s.extraLit || s.extra > 0,
       y1 = two ? 9 : 15,
@@ -2833,7 +3030,7 @@ var BigTopArt = (function () {
     ];
   },
   summary: function (st) {
-    return 'Acts ' + st.acts + ' · Shows ' + st.shows + ' · Catches ' + st.catches;
+    return 'Acts ' + st.acts + ' · Shows ' + st.shows + ' · Catches ' + st.catches + ' · Hat Tricks ' + st.hats;
   },
   stats: [
     {
@@ -2911,7 +3108,7 @@ var BigTopArt = (function () {
       env.beep(520, 0.18, 'sine', 0.06, 900);
     },
     ringUp: function (e) {
-      say('THE RINGMASTER APPEARS', 'HIT HIM ' + sim.ringDef.need + ' TIMES', C.red);
+      if (sim.st.tonight !== 'lion') say('THE RINGMASTER APPEARS', 'HIT HIM ' + sim.ringDef.need + ' TIMES', C.red);
       env.tune([[330, 0.1], [392, 0.1], [494, 0.1], [659, 0.25, 784]]);
       puff(sim.ring.x, sim.ring.y, 6, 'rgba(255,243,214,.8)', 30, 14);
     },
@@ -2966,7 +3163,7 @@ var BigTopArt = (function () {
     },
     loaded: function (e) {
       fl.loaded = 1;
-      say('PRESS TO FIRE', 'AIM AT THE FLAMING HOOP: ' + HOOP_NAMES[sim.st.flame], C.red);
+      say('PRESS TO FIRE', sim.st.wiz ? 'EVERY HOOP IS A SUPER JACKPOT' : sim.st.tonight === 'fire' ? 'EVERY HOOP IS FLAMING' : 'PICK A HOOP: EACH SHOWS ITS PRIZE', C.red);
       env.beep(300, 0.12, 'square', 0.08, 600);
     },
     fire: function (e) {
@@ -2988,6 +3185,41 @@ var BigTopArt = (function () {
       env.pop('HOOP ' + money(aw().hoop), e.x, e.y - 32, C.cream);
       confetti(e.x, e.y - 16, 6, 16, 60);
       env.tune([[660, 0.07], [880, 0.07], [1100, 0.12, 1320]]);
+    },
+    hoopPrize: function (e) {
+      var w = HP_SAYS[e.v] || ['HOOP PRIZE', ''];
+      fl.prize = 1;
+      env.pop(HP_WORD[e.v] || 'PRIZE', e.x, e.y + 28, C.gold);
+      if (e.v === 'saver') say(w[0], w[1], C.teal);
+      env.tune([[880, 0.06], [1175, 0.06], [1480, 0.1, 1760]]);
+    },
+    hatTrick: function (e) {
+      say('HAT TRICK!', 'ALL THREE HOOPS  ' + money(aw().hatTrick) + '  PRIZE WHEEL', C.pink);
+      env.pop('HAT TRICK ' + money(aw().hatTrick), 200, 140, C.gold);
+      confetti(200, 70, 16, 60, 80);
+      env.shake(5);
+      env.tune([[523, 0.07], [659, 0.07], [784, 0.07], [1046, 0.07], [1318, 0.22, 1760]]);
+    },
+    tonightStart: function (e) {
+      var k = e.v,
+        i,
+        b;
+      say(ACT_NAME[k] || "TONIGHT'S ACT", (ACT_DOES[k] || '') + '', ACT_COL[k] || C.gold);
+      if (k === 'lion') {
+        for (i = 0; i < 3; i++) {
+          b = sim.balloons[i];
+          pops.push({ x: b.x, y: b.y - 13, col: BAL_COL[i][0], age: 0 });
+          puff(b.x, b.y - 13, 3, 'rgba(255,243,214,.8)', 18, 14);
+        }
+        env.tune([[220, 0.12], [196, 0.12], [165, 0.2, 110]]);
+      } else if (k === 'drums') {
+        env.tune([[196, 0.08], [196, 0.08], [196, 0.08], [262, 0.2]]);
+      } else if (k === 'wire') env.tune([[880, 0.06], [988, 0.06], [1175, 0.06], [1480, 0.18, 1760]]);
+      else env.tune([[330, 0.1], [440, 0.1], [587, 0.1], [784, 0.2, 988]]);
+    },
+    tonightEnd: function (e) {
+      env.pop((ACT_NAME[e.v] || 'ACT') + ' OVER', 200, 460, C.cream);
+      env.beep(420, 0.2, 'triangle', 0.06, 220);
     },
     flaming: function (e) {
       fl.hoop[e.v] = 1;

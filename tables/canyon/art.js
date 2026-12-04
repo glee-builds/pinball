@@ -67,7 +67,9 @@ var CanyonArt = (function () {
     save: 0,
     tail: 0,
     egg: 0,
-    mult: 0
+    mult: 0,
+    nest: 0,
+    hatch: 0
   };
   var dust = [];
   var lastSpinBeep = 0;
@@ -1143,7 +1145,7 @@ var CanyonArt = (function () {
       i;
     for (k in fl) {
       if (fl[k] instanceof Array) for (i = 0; i < fl[k].length; i++) fl[k][i] = Math.max(0, fl[k][i] - dt * (k === 'layer' ? 2.2 : k === 'lane' ? 1.8 : 3.5));
-      else fl[k] = Math.max(0, fl[k] - dt * (k === 'geyser' ? 0.9 : k === 'bonePop' ? 0.8 : k === 'gold' || k === 'wiz' ? 0.6 : k === 'skull' ? 2.2 : 2.5));
+      else fl[k] = Math.max(0, fl[k] - dt * (k === 'geyser' ? 0.9 : k === 'bonePop' || k === 'hatch' ? 0.8 : k === 'gold' || k === 'wiz' ? 0.6 : k === 'skull' ? 2.2 : 2.5));
     }
     for (i = dust.length - 1; i >= 0; i--) {
       var d = dust[i];
@@ -2147,6 +2149,183 @@ var CanyonArt = (function () {
       pill(v.x - tw / 2, 601, tw, 16, C.yel);
       txt(g, tg, v.x, 609, 12, FB, INK, null, 0, 'center', tw - 10, '700');
     }
+    if (s.weather) {
+      var wt = weatherText(s, true),
+        ww = 128;
+      pill(v.x - ww / 2 - 1.5, 623.5, ww + 3, 19, INK);
+      pill(v.x - ww / 2, 625, ww, 16, WEATHER[s.weather].col);
+      txt(g, wt, v.x, 633, 12, FB, C.cream, null, 0, 'center', ww - 10, '700');
+    }
+  }
+
+  /* ---------- the open dig's shot, weather and the nest ---------- */
+  var WEATHER = {
+    storm: { name: 'SANDSTORM', col: '#b8651f' },
+    flood: { name: 'FLASH FLOOD', col: '#2f7fb8' },
+    meteor: { name: 'METEOR SHOWER', col: '#b32d1a' }
+  };
+  function weatherText(s, long) {
+    var w = WEATHER[s.weather];
+    if (!w) return '';
+    return w.name + (long && s.weather === 'storm' ? ' x' + sim.weatherDef.storm : '') + ' ' + Math.ceil(s.weatherT) + 's';
+  }
+  // what the open dig asks for: {title, sub, bar, pips: [fill colours or null], kind}
+  function digView() {
+    var s = sim.st,
+      d = sim.digs[s.bones],
+      name,
+      v = { title: '', sub: '', bar: null, pips: [], kind: '' },
+      i;
+    if (!d) return v;
+    name = sim.bones[s.bones].toUpperCase();
+    v.kind = d.kind;
+    if (d.kind === 'loop') {
+      v.title = name + ': ' + d.need + ' CANYON LOOPS';
+      for (i = 0; i < d.need; i++) v.pips.push(i < s.dig ? C.teal : null);
+    } else if (d.kind === 'rex') {
+      v.title = name + ': HIT OLD REX';
+      for (i = 0; i < d.need; i++) v.pips.push(i < s.dig ? C.yel : null);
+    } else if (d.kind === 'ptero') {
+      v.title = name + ': HIT THE PTERO';
+      v.bar = { n: Math.min(s.dig, d.need), of: d.need, text: 'OR ' + d.need + ' BOULDER HITS: ' + Math.min(s.dig, d.need) + '/' + d.need };
+    } else if (d.kind === 'layers' && !s.pitLit) {
+      v.title = name + ': BREAK THE ROCK LAYERS';
+      for (i = 0; i < 3; i++) v.pips.push(s.layers[i] ? LAYER_TOP[i] : null);
+      v.sub = 'THEN DROP IN THE DIG PIT';
+    } else {
+      v.title = name + ': DROP IN THE DIG PIT';
+      v.sub = d.kind === 'pit' ? 'THE ROCK LAYERS FALL ON THEIR OWN' : 'THE ROCK LAYERS ARE DOWN';
+    }
+    return v;
+  }
+  function ring(g, x, y, r, pu, w) {
+    g.lineWidth = w + 2.5;
+    g.strokeStyle = INK;
+    g.beginPath();
+    g.arc(x, y, r + pu * 3, 0, TAU);
+    g.stroke();
+    g.lineWidth = w;
+    g.strokeStyle = C.yel;
+    g.beginPath();
+    g.arc(x, y, r + pu * 3, 0, TAU);
+    g.stroke();
+  }
+  // makes the open dig's shot easy to find: an arrow or a ring that pulses (steady in calm mode)
+  function drawTargets(g, now) {
+    var s = sim.st,
+      d = sim.digs[s.bones],
+      cm = calm(),
+      pu = cm ? 1 : 0.5 + 0.5 * Math.sin(now / 190),
+      bob = cm ? 0 : Math.sin(now / 190) * 4,
+      i,
+      L,
+      ang,
+      ux,
+      uy;
+    if (!d || s.wiz || s.wizLit) return;
+    g.globalAlpha = cm ? 1 : 0.7 + 0.3 * pu;
+    if (d.kind === 'loop') {
+      arrow(g, 45, 342 - bob, -1.5708, 30, 10, C.yel, INK);
+    } else if (d.kind === 'rex') {
+      ring(g, sim.skull.x, sim.skull.y, sim.skull.r + 9, pu, 2.5);
+    } else if (d.kind === 'ptero') {
+      if (!sim.ptero.off) ring(g, sim.ptero.x, sim.ptero.y, sim.ptero.r + 8, pu, 2.5);
+      for (i = 0; i < sim.bumpers.length; i++) ring(g, sim.bumpers[i].x, sim.bumpers[i].y, sim.bumpers[i].r + 6, pu, 1.8);
+    } else if (d.kind === 'layers' && !s.pitLit) {
+      L = sim.rockLane;
+      ang = Math.atan2(L.a1.y - L.a0.y, L.a1.x - L.a0.x);
+      ux = Math.cos(ang);
+      uy = Math.sin(ang);
+      arrow(g, (L.a0.x + L.b0.x) / 2 + ux * (13 + bob), (L.a0.y + L.b0.y) / 2 + uy * (13 + bob), ang, 28, 9, C.yel, INK);
+    }
+    g.globalAlpha = 1;
+  }
+  // light, cheap effects: a few strokes each, no gradients
+  function drawWeather(g, now) {
+    var s = sim.st,
+      cm = calm(),
+      i,
+      x,
+      y,
+      ph,
+      v;
+    if (!s.weather) return;
+    if (s.weather === 'storm') {
+      if (cm) return;
+      g.strokeStyle = 'rgba(150,84,36,.6)';
+      g.lineWidth = 2;
+      g.beginPath();
+      for (i = 0; i < 14; i++) {
+        x = ((rnd(i + 500) * 520 + now * (0.12 + rnd(i + 540) * 0.1)) % 520) - 60;
+        y = 30 + rnd(i + 520) * 650 + Math.sin(now / 500 + i) * 6;
+        g.moveTo(x, y);
+        g.lineTo(x + 26 + rnd(i + 560) * 22, y + 3);
+      }
+      g.stroke();
+    } else if (s.weather === 'flood') {
+      v = sim.geyser;
+      g.strokeStyle = '#56b4f0';
+      g.lineWidth = 2.6;
+      for (i = 0; i < 3; i++) {
+        ph = cm ? 0.3 + i * 0.25 : (now / 1800 + i / 3) % 1;
+        g.globalAlpha = cm ? 0.6 : 1 - ph;
+        g.beginPath();
+        g.ellipse(v.x, v.y, 22 + ph * 34, 8 + ph * 13, 0, 0, TAU);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+    } else if (s.weather === 'meteor') {
+      if (cm) return;
+      for (i = 0; i < 4; i++) {
+        ph = (now / 1500 + i * 0.26) % 1;
+        x = 70 + rnd(i + 600) * 260 + ph * 60;
+        y = ph * 700 - 20;
+        g.strokeStyle = 'rgba(42,26,18,.55)';
+        g.lineWidth = 5;
+        line(x - 30, y - 50, x, y);
+        g.strokeStyle = '#ff9a3c';
+        g.lineWidth = 2.6;
+        line(x - 30, y - 50, x, y);
+        disc(x, y, 4, '#fff1b8');
+      }
+    }
+  }
+  // the nest in the 30 px strip: NEST and one egg slot per egg; a hatchling hops out when one hatches
+  function hudNest(g, x, y, now) {
+    var s = sim.st,
+      need = sim.nestDef.need,
+      i,
+      ex,
+      on,
+      hp = fl.hatch;
+    txt(g, 'NEST', x, y, 12, FB, C.cream, INK, 2.6, 'left', 30, '700');
+    for (i = 0; i < need; i++) {
+      ex = x + 36 + i * 11;
+      on = i < s.nest;
+      g.beginPath();
+      g.ellipse(ex, y, 4.4, 5.8, 0, 0, TAU);
+      g.fillStyle = on ? C.cream : 'rgba(0,0,0,.4)';
+      g.fill();
+      g.lineWidth = 1.5;
+      g.strokeStyle = on ? INK : 'rgba(251,240,214,.6)';
+      if (!on) g.setLineDash([2, 2]);
+      g.stroke();
+      g.setLineDash([]);
+    }
+    if (hp > 0.02 && !calm()) {
+      // the little hatchling, hopping up over the nest as it fades
+      var u = 1 - hp;
+      g.globalAlpha = Math.min(1, hp * 1.6);
+      disc(x + 47, y - 3 - Math.sin(u * 3.1416) * 6, 6.5, C.yel);
+      g.lineWidth = 1.5;
+      g.strokeStyle = INK;
+      g.beginPath();
+      g.arc(x + 47, y - 3 - Math.sin(u * 3.1416) * 6, 6.5, 0, TAU);
+      g.stroke();
+      disc(x + 45, y - 4.5 - Math.sin(u * 3.1416) * 6, 1.1, INK);
+      disc(x + 49, y - 4.5 - Math.sin(u * 3.1416) * 6, 1.1, INK);
+      g.globalAlpha = 1;
+    }
   }
 
   function draw(g, now, dt) {
@@ -2169,6 +2348,7 @@ var CanyonArt = (function () {
     drawFlippers(g);
     drawPlunger(g, now);
     drawTags(g, now);
+    drawTargets(g, now);
     for (i = 0; i < sim.balls.length; i++) {
       b = sim.balls[i];
       if (b.rp !== 0) drawBall(b);
@@ -2181,6 +2361,7 @@ var CanyonArt = (function () {
     }
     drawPteroBody(g, now);
     drawDust();
+    drawWeather(g, now);
     drawSparkles(now);
   }
 
@@ -2438,6 +2619,14 @@ var CanyonArt = (function () {
       star4(x + w - 12, y + 12, 6, C.yel);
       g.globalAlpha = 1;
     }
+    if (s.weather) {
+      // weather chip along the bottom: its name and the seconds left, so it never relies on colour
+      var wt = weatherText(s, false),
+        ww = Math.min(w - 12, 112);
+      pill(x + (w - ww) / 2 - 1.5, y + h - 21.5, ww + 3, 17, INK);
+      pill(x + (w - ww) / 2, y + h - 20, ww, 14, WEATHER[s.weather].col);
+      txt(g, wt, x + w / 2, y + h - 12.8, 11, FB, C.cream, null, 0, 'center', ww - 8, '700');
+    }
     g.restore();
   }
   function bannerPlate(g, x, y, w, h, b) {
@@ -2489,10 +2678,7 @@ var CanyonArt = (function () {
   function statusPlate(g, x, y, w, h, now) {
     var s = sim.st,
       cm = calm(),
-      title,
-      sub = '',
       col = 'rgba(42,26,18,.74)',
-      tc = C.cream,
       i;
     g.save();
     g.translate(x, y);
@@ -2518,29 +2704,55 @@ var CanyonArt = (function () {
       txt(g, 'REX RAMPAGE', w / 2, h * 0.38, Math.min(h * 0.42, 25), FD, C.yel, INK, 3, 'center', w - 20);
       txt(g, 'JACKPOTS: BRIDGE, LOOP, REX', w / 2, h * 0.76, Math.min(h * 0.26, 16), FB, C.cream, null, 0, 'center', w - 20, '700');
     } else {
+      var dv = digView(),
+        n = dv.pips.length;
       if (s.wizLit) {
-        title = 'STAMPEDE IS LIT: DIG PIT';
-        tc = C.yel;
-      } else if (s.pitLit) {
-        title = 'DROP IN THE DIG PIT';
-        tc = C.yel;
-      } else title = 'BREAK THE ROCK LAYERS';
-      txt(g, title, w / 2, h * 0.36, Math.min(h * 0.36, 20), FD, tc, INK, 3, 'center', w - 18);
-      if (!s.wizLit) {
-        // three pips: one for each Rock Layer
-        for (i = 0; i < 3; i++) {
-          var px = w / 2 + (i - 1) * 26,
-            py = h * 0.74;
-          rrect(g, px - 10, py - 5.5, 20, 11, 4);
-          g.fillStyle = s.layers[i] ? LAYER_TOP[i] : 'rgba(0,0,0,.4)';
-          g.fill();
-          g.lineWidth = 1.8;
-          g.strokeStyle = s.layers[i] ? INK : 'rgba(251,240,214,.6)';
-          if (!s.layers[i]) g.setLineDash([2, 2]);
-          g.stroke();
-          g.setLineDash([]);
+        txt(g, 'STAMPEDE IS LIT: DIG PIT', w / 2, h * 0.36, Math.min(h * 0.36, 20), FD, C.yel, INK, 3, 'center', w - 18);
+        txt(g, 'FIND THE LAST BONES', w / 2, h * 0.76, Math.min(h * 0.24, 15), FB, C.cream, null, 0, 'center', w - 20, '700');
+      } else {
+        var two = dv.title.length > 22,
+          cut = dv.title.indexOf(': ') + 1;
+        if (two) {
+          // a long title goes on two lines: the bone, then what to do
+          txt(g, dv.title.slice(0, cut), w / 2, h * 0.2, Math.min(h * 0.2, 17), FD, C.yel, INK, 3, 'center', w - 18);
+          txt(g, dv.title.slice(cut + 1), w / 2, h * 0.4, Math.min(h * 0.22, 19), FD, C.yel, INK, 3, 'center', w - 18);
+        } else txt(g, dv.title, w / 2, h * 0.34, Math.min(h * 0.32, 18), FD, C.yel, INK, 3, 'center', w - 18);
+        if (n) {
+          // one pip for each step still to do on the open dig
+          for (i = 0; i < n; i++) {
+            var px = w / 2 + (i - (n - 1) / 2) * 26,
+              py = h * (dv.sub ? 0.64 : 0.74);
+            rrect(g, px - 10, py - 5.5, 20, 11, 4);
+            g.fillStyle = dv.pips[i] || 'rgba(0,0,0,.4)';
+            g.fill();
+            g.lineWidth = 1.8;
+            g.strokeStyle = dv.pips[i] ? INK : 'rgba(251,240,214,.6)';
+            if (!dv.pips[i]) g.setLineDash([2, 2]);
+            g.stroke();
+            g.setLineDash([]);
+          }
         }
-      } else txt(g, 'FIND THE LAST BONES', w / 2, h * 0.76, Math.min(h * 0.24, 15), FB, C.cream, null, 0, 'center', w - 20, '700');
+        if (dv.bar) {
+          var bw = Math.min(w - 40, 190),
+            bx = (w - bw) / 2,
+            by = h * 0.74 - 8;
+          rrect(g, bx, by, bw, 16, 8);
+          g.fillStyle = 'rgba(0,0,0,.45)';
+          g.fill();
+          g.save();
+          rrect(g, bx, by, bw, 16, 8);
+          g.clip();
+          g.fillStyle = C.yel;
+          g.fillRect(bx, by, bw * (dv.bar.n / dv.bar.of), 16);
+          g.restore();
+          rrect(g, bx, by, bw, 16, 8);
+          g.lineWidth = 1.8;
+          g.strokeStyle = INK;
+          g.stroke();
+          txt(g, dv.bar.text, w / 2, by + 8.5, 12, FB, C.cream, INK, 3, 'center', bw - 12, '700');
+        }
+        if (dv.sub) txt(g, dv.sub, w / 2, h * (n ? 0.88 : 0.72), Math.min(h * 0.22, 14), FB, C.cream, null, 0, 'center', w - 20, '700');
+      }
     }
     g.restore();
   }
@@ -2650,7 +2862,7 @@ var CanyonArt = (function () {
     }
     // loops toward gold, gold timer, extra ball
     var rx0 = mx + 21 + n * 11.5 + 8,
-      rw = w - 4 - rx0,
+      rw = w - 4 - rx0 - 78,
       two = s.extraLit || s.extra > 0,
       y1 = two ? 9 : 15;
     if (rw > 30) {
@@ -2670,7 +2882,7 @@ var CanyonArt = (function () {
         g.fillStyle = C.yel;
         g.fillRect(rx0 + 34, y1 - 5, (bw - 6 > 10 ? bw - 6 : 10) * fr, 10);
         g.restore();
-        txt(g, Math.ceil(s.gold) + 's', w - 4, y1, 11, FB, C.cream, INK, 2.4, 'right', 30, '700');
+        txt(g, Math.ceil(s.gold) + 's', rx0 + rw, y1, 11, FB, C.cream, INK, 2.4, 'right', 30, '700');
       } else {
         txt(g, 'LOOPS ' + (s.loops % 3) + '/3 TO GOLD', rx0 + rw, y1, 13, FB, C.cream, INK, 2.8, 'right', rw, '700');
       }
@@ -2685,6 +2897,7 @@ var CanyonArt = (function () {
         txt(g, tx, w - 4 - ew / 2, 22.6, 10, FB, INK, null, 0, 'center', ew - 8, '700');
       }
     }
+    if (w > 250) hudNest(g, w - 72, y1, now);
     g.restore();
   }
 
@@ -2978,7 +3191,7 @@ var CanyonArt = (function () {
     ];
   },
   summary: function (st) {
-    return 'Bones ' + (st.bones + 5 * st.skeletons) + ' \u00b7 Loops ' + st.loops + ' \u00b7 Rampages ' + st.rampages;
+    return 'Bones ' + (st.bones + 5 * st.skeletons) + ' \u00b7 Loops ' + st.loops + ' \u00b7 Rampages ' + st.rampages + (st.hatches ? ' \u00b7 Hatched ' + st.hatches : '');
   },
   stats: [
     {
@@ -3017,10 +3230,10 @@ var CanyonArt = (function () {
       }
     },
     {
-      key: 'eggs',
-      label: 'Most eggs',
+      key: 'hatches',
+      label: 'Most hatchlings',
       get: function (st) {
-        return st.eggs;
+        return st.hatches;
       }
     }
   ],
@@ -3044,7 +3257,9 @@ var CanyonArt = (function () {
       env.beep(150, 0.18, 'sawtooth', 0.09, 70);
     },
     layersDown: function (e) {
-      say('ROCK LAYERS BROKEN', 'DROP IN THE DIG PIT', C.yel);
+      var dk = sim.digs[sim.st.bones],
+        mine = dk && (dk.kind === 'layers' || dk.kind === 'pit');
+      say('ROCK LAYERS BROKEN', mine ? 'DROP IN THE DIG PIT' : 'DIG PIT PAYS A CACHE: ' + money(aw().cache), C.yel);
       env.tune([[523, 0.1], [659, 0.1], [784, 0.2, 1046]]);
     },
     layersUp: function (e) {
@@ -3056,6 +3271,7 @@ var CanyonArt = (function () {
       fl.pit = 1;
       if (e.v === 'bone') env.pop('BONE!', e.x, e.y - 24, C.yel);
       else if (e.v === 'extra') env.pop('EXTRA BALL', e.x, e.y - 24, C.yel);
+      else if (e.v === 'cache') env.pop('CACHE ' + money(aw().cache), e.x, e.y - 24, C.yel);
       else if (e.v === 'empty') env.pop(money(aw().pit), e.x, e.y - 24, C.cream);
       env.beep(180, 0.2, 'triangle', 0.1, 90);
     },
@@ -3086,6 +3302,62 @@ var CanyonArt = (function () {
     wizardEnd: function (e) {
       say('STAMPEDE OVER', e.v + (e.v === 1 ? ' SUPER JACKPOT' : ' SUPER JACKPOTS'), C.terra);
       env.beep(400, 0.4, 'triangle', 0.09, 120);
+    },
+    dig: function (e) {
+      var d = sim.digs[sim.st.bones],
+        k = d ? d.kind : '',
+        what = k === 'loop' ? 'LOOP' : k === 'rex' ? 'REX HIT' : 'BOULDER HIT';
+      // a ptero dig counts Boulder hits: only call out every few, so the pops do not pile up
+      if (k === 'ptero' && e.v % 3 !== 0 && e.v > 3) {
+        env.beep(300, 0.05, 'square', 0.05, 380);
+        return;
+      }
+      env.pop(e.v + ' MORE ' + what + (e.v === 1 ? '' : 'S'), e.x, e.y + (k === 'rex' ? 30 : -42), C.yel);
+      env.beep(520, 0.07, 'triangle', 0.07, 700);
+    },
+    digOpen: function (e) {
+      var d = sim.digs[e.v],
+        names = {
+          loop: 'RIDE THE CANYON LOOP ' + (d ? d.need : 2) + ' TIMES',
+          rex: 'HIT OLD REX ' + (d ? d.need : 3) + ' TIMES',
+          ptero: 'HIT THE PTERO, OR THE BOULDERS ' + (d ? d.need : 12) + ' TIMES',
+          layers: 'BREAK THE ROCK LAYERS, THEN THE DIG PIT',
+          pit: 'DROP IN THE DIG PIT'
+        };
+      if (!d || sim.st.wiz) return;
+      say('NEXT DIG: ' + sim.bones[e.v].toUpperCase(), names[d.kind], C.sand);
+    },
+    weatherStart: function (e) {
+      var wd = sim.weatherDef,
+        subs = {
+          storm: 'BOULDERS AND SLINGS x' + wd.storm,
+          flood: 'THE GEYSER STAYS LIT',
+          meteor: 'ONE HIT DROPS ALL ROCK LAYERS'
+        },
+        w = WEATHER[e.v];
+      if (!w) return;
+      say(w.name, subs[e.v] + ' FOR ' + wd.t + 'S', w.col);
+      if (e.v === 'storm') env.beep(300, 0.4, 'sawtooth', 0.05, 120);
+      else if (e.v === 'flood') env.tune([[400, 0.1, 500], [500, 0.1, 620], [620, 0.2, 800]]);
+      else env.tune([[1200, 0.1, 400], [900, 0.1, 300], [600, 0.2, 150]]);
+    },
+    weatherEnd: function (e) {
+      var w = WEATHER[e.v];
+      if (!w) return;
+      env.pop(w.name + ' OVER', 200, 380, C.terra);
+      env.beep(420, 0.2, 'triangle', 0.06, 260);
+    },
+    nest: function (e) {
+      fl.nest = 1;
+      if (e.v < sim.nestDef.need) env.pop('NEST ' + e.v + '/' + sim.nestDef.need, e.x, e.y + 26, C.cream);
+      env.beep(900, 0.07, 'sine', 0.07, 1100);
+    },
+    hatch: function (e) {
+      fl.hatch = 1;
+      say('HATCHED!', 'HATCHLING ' + e.v + '  ' + money(aw().hatch) + '  BALL SAVER ' + sim.nestDef.save + 'S', C.yel);
+      env.pop('HATCHLING!', sim.ptero.x, sim.ptero.y + 28, C.yel);
+      puff(sim.ptero.x, sim.ptero.y, 5, 'rgba(255,240,180,.8)', 24, 14);
+      env.tune([[784, 0.08], [988, 0.08], [1319, 0.08], [1568, 0.2, 1976]]);
     },
     skull: function (e) {
       fl.skull = 1;
